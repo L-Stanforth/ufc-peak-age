@@ -20,6 +20,7 @@ build/
 # Local data (source CSVs are downloaded at run time, never committed)
 data/
 *.csv
+!dbt/seeds/*.csv
 *.parquet
 *.dump
 *.sql.gz
@@ -28,6 +29,7 @@ data/
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/
+dbt/.user.yml
 logs/
 
 # Claude Code local settings

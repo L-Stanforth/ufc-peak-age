@@ -1,0 +1,123 @@
+raw_label,weight_class,is_title_fight
+Bantamweight Bout,Bantamweight,false
+Catch Weight Bout,Other,false
+Featherweight Bout,Featherweight,false
+Flyweight Bout,Flyweight,false
+Heavyweight Bout,Heavyweight,false
+Light Heavyweight Bout,Light Heavyweight,false
+Lightweight Bout,Lightweight,false
+Middleweight Bout,Middleweight,false
+Open Weight Bout,Other,false
+Road To UFC 1 Bantamweight Tournament Title Bout,Bantamweight,false
+Road To UFC 1 Featherweight Tournament Title Bout,Featherweight,false
+Road To UFC 1 Lightweight Tournament Title Bout,Lightweight,false
+Road to UFC 1 Flyweight Tournament Title Bout,Flyweight,false
+Road to UFC 3 Bantamweight Tournament TitleBout,Bantamweight,false
+Road to UFC 3 Flyweight Tournament TitleBout,Flyweight,false
+Road to UFC 3 Women's Strawweight Tournament TitleBout,Women's Strawweight,false
+Super Heavyweight Bout,Other,false
+TUF Nations Canada vs. Australia Middleweight Tournament Title Bout,Middleweight,false
+TUF Nations Canada vs. Australia Welterweight Tournament Title Bout,Welterweight,false
+UFC 1 Tournament Title Bout,Other,false
+UFC 10 Tournament Title Bout,Other,false
+UFC 13 Heavyweight Tournament Title Bout,Heavyweight,false
+UFC 13 Lightweight Tournament Title Bout,Lightweight,false
+UFC 14 Heavyweight Tournament Title Bout,Heavyweight,false
+UFC 14 Middleweight Tournament Title Bout,Middleweight,false
+UFC 15 Heavyweight Tournament Title Bout,Heavyweight,false
+UFC 17 Middleweight Tournament Title Bout,Middleweight,false
+UFC 2 Tournament Title Bout,Other,false
+UFC 3 Tournament Title Bout,Other,false
+UFC 4 Tournament Title Bout,Other,false
+UFC 5 Tournament Title Bout,Other,false
+UFC 6 Tournament Title Bout,Other,false
+UFC 7 Tournament Title Bout,Other,false
+UFC 8 Tournament Title Bout,Other,false
+UFC BMF Title Bout,Other,false
+UFC Bantamweight Title Bout,Bantamweight,true
+UFC Featherweight Title Bout,Featherweight,true
+UFC Flyweight Title Bout,Flyweight,true
+UFC Heavyweight Title Bout,Heavyweight,true
+UFC Interim Bantamweight Title Bout,Bantamweight,true
+UFC Interim Featherweight Title Bout,Featherweight,true
+UFC Interim Flyweight Title Bout,Flyweight,true
+UFC Interim Heavyweight Title Bout,Heavyweight,true
+UFC Interim Light Heavyweight Title Bout,Light Heavyweight,true
+UFC Interim Lightweight Title Bout,Lightweight,true
+UFC Interim Middleweight Title Bout,Middleweight,true
+UFC Interim Welterweight Title Bout,Welterweight,true
+UFC Light Heavyweight Title Bout,Light Heavyweight,true
+UFC Lightweight Title Bout,Lightweight,true
+UFC Middleweight Title Bout,Middleweight,true
+UFC Superfight Championship Bout,Other,true
+UFC Welterweight Title Bout,Welterweight,true
+UFC Women's Bantamweight Title Bout,Women's Bantamweight,true
+UFC Women's Featherweight Title Bout,Women's Featherweight,true
+UFC Women's Flyweight Title Bout,Women's Flyweight,true
+UFC Women's Strawweight Title Bout,Women's Strawweight,true
+Ultimate Fighter 1 Light Heavyweight Tournament Title Bout,Light Heavyweight,false
+Ultimate Fighter 1 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 10 Heavyweight Tournament Title Bout,Heavyweight,false
+Ultimate Fighter 11 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 12 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 13 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 14 Bantamweight Tournament Title Bout,Bantamweight,false
+Ultimate Fighter 14 Featherweight Tournament Title Bout,Featherweight,false
+Ultimate Fighter 15 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 16 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 17 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 18 Bantamweight Tournament Title Bout,Bantamweight,false
+Ultimate Fighter 18 Women's Bantamweight Tournament Title Bout,Women's Bantamweight,false
+Ultimate Fighter 19 Light Heavyweight Tournament Title Bout,Light Heavyweight,false
+Ultimate Fighter 19 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 2 Heavyweight Tournament Title Bout,Heavyweight,false
+Ultimate Fighter 2 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 21 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 22 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 23 Light Heavyweight Tournament Title Bout,Light Heavyweight,false
+Ultimate Fighter 23 Women's Strawweight Tournament Title Bout,Women's Strawweight,false
+Ultimate Fighter 25 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 27 Featherweight Tournament Title Bout,Featherweight,false
+Ultimate Fighter 27 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 28 Heavyweight Tournament Title Bout,Heavyweight,false
+Ultimate Fighter 28 Women's Featherweight Tournament Title Bout,Women's Featherweight,false
+Ultimate Fighter 3 Light Heavyweight Tournament Title Bout,Light Heavyweight,false
+Ultimate Fighter 3 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 32 Featherweight Tournament Title Bout,Featherweight,false
+Ultimate Fighter 32 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 33 Flyweight Tournament Title Bout,Flyweight,false
+Ultimate Fighter 33 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 4 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 4 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 5 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 6 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter 7 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter 8 Light Heavyweight Tournament Title Bout,Light Heavyweight,false
+Ultimate Fighter 8 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 9 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter 9 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter Australia vs. UK Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter Australia vs. UK Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter Brazil 1 Featherweight Tournament Title Bout,Featherweight,false
+Ultimate Fighter Brazil 1 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter Brazil 2 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter Brazil 3 Heavyweight Tournament Title Bout,Heavyweight,false
+Ultimate Fighter Brazil 3 Middleweight Tournament Title Bout,Middleweight,false
+Ultimate Fighter Brazil 4 Bantamweight Tournament Title Bout,Bantamweight,false
+Ultimate Fighter Brazil 4 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter China Featherweight Tournament Title Bout,Featherweight,false
+Ultimate Fighter China Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter Latin America 2 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter Latin America 2 Welterweight Tournament Title Bout,Welterweight,false
+Ultimate Fighter Latin America 3 Lightweight Tournament Title Bout,Lightweight,false
+Ultimate Fighter Latin America Bantamweight Tournament Title Bout,Bantamweight,false
+Ultimate Fighter Latin America Featherweight Tournament Title Bout,Featherweight,false
+Ultimate Japan 2 Heavyweight Tournament Title Bout,Heavyweight,false
+Ultimate Japan Heavyweight Tournament Title Bout,Heavyweight,false
+Ultimate Ultimate '95 Tournament Title Bout,Other,false
+Ultimate Ultimate '96 Tournament Title Bout,Other,false
+Welterweight Bout,Welterweight,false
+Women's Bantamweight Bout,Women's Bantamweight,false
+Women's Featherweight Bout,Women's Featherweight,false
+Women's Flyweight Bout,Women's Flyweight,false
+Women's Strawweight Bout,Women's Strawweight,false

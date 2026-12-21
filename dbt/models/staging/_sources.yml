@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Bronze layer, loaded by `ufc_peak_age.ingest` (all text columns).
+    schema: raw
+    tables:
+      - name: ufc_event_details
+      - name: ufc_fight_results
+      - name: ufc_fight_stats
+      - name: ufc_fighter_tott

@@ -1,0 +1,104 @@
+version: 2
+
+seeds:
+  - name: weight_class_map
+    description: Maps each raw WEIGHTCLASS label to a canonical weight class and a title-fight flag.
+    config:
+      column_types:
+        raw_label: text
+        weight_class: text
+        is_title_fight: boolean
+    columns:
+      - name: raw_label
+        data_tests: [unique, not_null]
+      - name: weight_class
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Strawweight
+                  - Flyweight
+                  - Bantamweight
+                  - Featherweight
+                  - Lightweight
+                  - Welterweight
+                  - Middleweight
+                  - Light Heavyweight
+                  - Heavyweight
+                  - "Women''s Strawweight"
+                  - "Women''s Flyweight"
+                  - "Women''s Bantamweight"
+                  - "Women''s Featherweight"
+                  - Other
+      - name: is_title_fight
+        data_tests: [not_null]
+
+models:
+  - name: stg_events
+    description: One row per UFC event, dates parsed.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_name
+        description: Trimmed event name. Unique, so it can be used to attach fights to events.
+        data_tests: [unique, not_null]
+      - name: event_date
+        data_tests: [not_null]
+
+  - name: stg_fights
+    description: One row per fight (fight_id), deduplicated.
+    columns:
+      - name: fight_id
+        data_tests: [unique, not_null]
+      - name: event_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_events')
+                field: event_id
+      - name: fight_key
+        description: event_name || ' | ' || bout, used to join round stats to fights.
+        data_tests: [not_null]
+      - name: outcome_a
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['W', 'L', 'D', 'NC']
+      - name: outcome_b
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['W', 'L', 'D', 'NC']
+      - name: weight_class
+        data_tests: [not_null]
+      - name: is_title_fight
+        data_tests: [not_null]
+
+  - name: stg_fighters
+    description: One row per fighter (fighter_id from the tott URL).
+    columns:
+      - name: fighter_id
+        data_tests: [unique, not_null]
+      - name: fighter_name
+        data_tests: [not_null]
+      - name: is_name_ambiguous
+        data_tests: [not_null]
+      - name: stance
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Orthodox', 'Southpaw', 'Switch', 'Open Stance', 'Sideways']
+
+  - name: stg_fight_round_stats
+    description: One row per fighter per round per fight, strings parsed to numbers.
+    columns:
+      - name: fight_key
+        data_tests: [not_null]
+      - name: fighter_name
+        data_tests: [not_null]
+      - name: round
+        data_tests: [not_null]

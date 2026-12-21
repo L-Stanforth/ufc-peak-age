@@ -1,0 +1,24 @@
+name: ufc_peak_age
+version: "0.1.0"
+config-version: 2
+profile: ufc_peak_age
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  ufc_peak_age:
+    staging:
+      +schema: staging
+      +materialized: table
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  ufc_peak_age:
+    +schema: staging
