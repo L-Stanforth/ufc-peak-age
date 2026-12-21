@@ -1,5 +1,7 @@
 # At what age do UFC fighters peak?
 
+[![CI](https://github.com/L-Stanforth/ufc-peak-age/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/L-Stanforth/ufc-peak-age/actions/workflows/ci.yml)
+
 **Short answer: about 26.** UFC fighters are at their best from roughly 23 to 29, and decline clearly after 30. Against an equally able 30-year-old, the same fighter wins about 55% of the time at 26, 34% at 35 and 16% at 40.
 
 | Model | Peak age | 95% interval |
@@ -105,6 +107,8 @@ uv run --env-file .env jupyter nbconvert --to notebook --execute --inplace noteb
 - **Runtime:** running all the notebooks takes about 10 minutes on an Apple Silicon laptop, mostly the bootstraps.
 
 ## Tests
+On every push and pull request to `main`, [GitHub Actions](.github/workflows/ci.yml) runs ruff, the ingest, `dbt build` and pytest against a throwaway Postgres 16 container.
+
 ```bash
 uv run pytest                     # Python tests (integration tests skip if Postgres isn't running)
 uv run --env-file .env dbt build --project-dir dbt --profiles-dir dbt   # dbt data tests

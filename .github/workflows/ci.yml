@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Cancel an older run on the same branch or PR when a newer commit arrives.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Throwaway, CI-only database settings for the disposable Postgres service below.
+# These are NOT real credentials: the database exists only for the length of the job
+# and is reachable only from the runner. Local settings live in .env (never committed).
+env:
+  POSTGRES_USER: ci_user
+  POSTGRES_PASSWORD: ci_only_not_a_secret
+  POSTGRES_DB: ufc_ci
+  POSTGRES_HOST: localhost
+  POSTGRES_PORT: "5432"
+
+jobs:
+  build:
+    name: Lint, dbt build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        # Steps wait until the service reports healthy before they start.
+        # $POSTGRES_USER / $POSTGRES_DB expand inside the container, from its env above.
+        options: >-
+          --health-cmd "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      # Actions are pinned to full commit SHAs (tag in the comment) so a moved tag
+      # can't change what runs.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        # --locked fails the build if uv.lock is out of date with pyproject.toml.
+        run: uv sync --locked
+
+      - name: Lint (ruff check)
+        run: uv run ruff check .
+
+      - name: Format check (ruff format)
+        run: uv run ruff format --check .
+
+      - name: Ingest source CSVs into raw (bronze)
+        # Downloads from a pinned upstream commit, so the input is the same on every run.
+        run: uv run python -m ufc_peak_age.ingest
+
+      - name: dbt build (staging + marts + data tests)
+        # profiles.yml reads the POSTGRES_* variables set at workflow level above.
+        run: uv run dbt build --project-dir dbt --profiles-dir dbt
+
+      - name: pytest (unit + integration)
+        # -rs lists any skipped tests, so a silently skipped integration test is visible.
+        run: uv run pytest -rs
