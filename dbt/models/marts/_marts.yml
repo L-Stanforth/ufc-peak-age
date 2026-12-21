@@ -1,0 +1,128 @@
+version: 2
+
+models:
+  - name: dim_fighter
+    description: One row per fighter (from the tott file). DOB is NULL when unknown.
+    columns:
+      - name: fighter_id
+        data_tests: [unique, not_null]
+      - name: fighter_name
+        data_tests: [not_null]
+      - name: is_name_ambiguous
+        data_tests: [not_null]
+
+  - name: dim_event
+    description: One row per UFC event.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_name
+        data_tests: [not_null]
+      - name: event_date
+        data_tests: [not_null]
+
+  - name: dim_weight_class
+    description: One row per canonical weight class including Other.
+    columns:
+      - name: weight_class
+        data_tests: [unique, not_null]
+      - name: is_womens
+        data_tests: [not_null]
+      - name: sort_order
+        data_tests: [unique, not_null]
+
+  - name: fact_fight
+    description: One row per fight.
+    columns:
+      - name: fight_id
+        data_tests: [unique, not_null]
+      - name: event_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_event')
+                field: event_id
+      - name: event_date
+        data_tests: [not_null]
+      - name: weight_class
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_weight_class')
+                field: weight_class
+      - name: fighter_a_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_fighter')
+                field: fighter_id
+              config:
+                where: "fighter_a_id IS NOT NULL"
+      - name: fighter_b_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_fighter')
+                field: fighter_id
+              config:
+                where: "fighter_b_id IS NOT NULL"
+      - name: outcome_a
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['W', 'L', 'D', 'NC']
+
+  - name: fact_fighter_fight
+    description: Two rows per fight, one per fighter, with age, experience and strike stats.
+    columns:
+      - name: fight_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_fight')
+                field: fight_id
+      - name: event_date
+        data_tests: [not_null]
+      - name: weight_class
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_weight_class')
+                field: weight_class
+      - name: fighter_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_fighter')
+                field: fighter_id
+              config:
+                where: "fighter_id IS NOT NULL"
+      - name: opponent_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_fighter')
+                field: fighter_id
+              config:
+                where: "opponent_id IS NOT NULL"
+      - name: fighter_name
+        data_tests: [not_null]
+      - name: opponent_name
+        data_tests: [not_null]
+      - name: result
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['W', 'L', 'D', 'NC']
+      - name: prior_ufc_fights
+        data_tests: [not_null]
+      - name: opponent_prior_ufc_fights
+        data_tests: [not_null]
+      - name: is_modellable
+        data_tests: [not_null]
