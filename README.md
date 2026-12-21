@@ -125,3 +125,7 @@ docs/method.md      the statistical specification, fixed before fitting
 docs/figures/       charts used above
 tests/              pytest
 ```
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE).
