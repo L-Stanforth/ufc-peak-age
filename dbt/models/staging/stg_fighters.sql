@@ -4,7 +4,7 @@
 --     they are excluded from age analysis downstream, never imputed).
 --   * Height like 5' 11" and reach like 72" are converted to centimetres.
 --   * is_name_ambiguous flags names shared by more than one fighter_id, because fight
---     results identify fighters by name only (Task 4 must not guess between them).
+--     results identify fighters by name only (the marts must not guess between them).
 WITH source_fighters AS (
     SELECT
         SPLIT_PART(RTRIM(url, '/'), '/', -1) AS fighter_id,

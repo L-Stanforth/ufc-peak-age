@@ -1,6 +1,6 @@
 # Method: estimating the age at which UFC fighters peak
 
-This note fixes the statistical method before any model is fitted, so the results can't steer the choices. Decided on 21/12/2026.
+This note fixed the statistical method before any model was fitted, so the results couldn't steer the choices. The one later change, choosing σ by cross-validation, is marked below.
 
 ## The question, made precise
 **Headline:** at what age is a UFC fighter at their best? That is the *total* effect of getting older: physical change, plus the skill and experience that come with it.
@@ -41,7 +41,7 @@ This is the classic **age–period–cohort (APC) problem**. In any fight, both 
 
 The model settles this with an explicit assumption: **underlying ability does not trend with birth year**. The N(0, σ²) penalty on θ, which doesn't depend on birth year, is what imposes it. If newer generations really are stronger, as the sport maturing would suggest, the estimated peak is **too young**, and the true peak is somewhat later. The README states this limitation plainly. The robustness checks (notebook 05) vary σ and the era, and show how much the answer moves.
 
-## Choosing σ (added 21/12/2026, with the user's OK)
+## Choosing σ (added after the robustness checks)
 The robustness checks (notebook 05) showed σ moves the peak most (23.4 at σ = 0.5, 26.9 at σ = 2), so σ is chosen from the data rather than fixed at 1:
 - **Grid:** σ ∈ {0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5}.
 - **Primary criterion:** 5-fold cross-validation over **fights** (seed 42). Both rows of a fight always go to the same fold, so a fight never trains and tests the model at once. Fighters with no training fights in a fold get θ = 0, the prior mean.

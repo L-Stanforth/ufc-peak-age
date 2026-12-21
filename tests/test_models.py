@@ -11,7 +11,7 @@ from ufc_peak_age.analysis.models import (
 
 WIN_PEAK = 29.0
 PERF_PEAK = 31.0
-# The plan says 8 years, but then nobody is observed past ~36, so the spline column for the
+# With 8-year careers nobody is observed past ~36, so the spline column for the
 # 37-52 range is unidentified (and unpenalised). 12 years keeps every column identified.
 CAREER_YEARS = 12
 
