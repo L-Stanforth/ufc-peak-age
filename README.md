@@ -10,13 +10,15 @@
 | Strike-differential model | 25.8 | 25.3 – 26.4 |
 | Win model, experience held fixed | 25.2 | 21.0* – 26.3 |
 
+The intervals cover sampling error only. The biggest modelling choice, the ability penalty σ, moves the headline peak from 23.4 to 26.9 (see Limitations).
+
 \* 21.0 is the lower limit of the age search, not a real bound: that curve is almost flat in the early 20s, and 10% of its bootstrap peaks sit at the limit.
 
 The estimates come from 8,563 UFC fights between 2,574 fighters (1993–2026).
 
 ![Win-model age curve](docs/figures/peak_age_win_model.png)
 
-This is a portfolio project. It covers an end-to-end data pipeline (Docker, PostgreSQL, dbt, a medallion architecture and data tests) and a statistical model built around the main traps in this question: survivorship bias and opponent strength, which it corrects for, and the age–period–cohort problem, which it makes explicit as an assumption.
+This is a portfolio project. It covers an end-to-end data pipeline (Docker, PostgreSQL, dbt, a medallion architecture and data tests) and a statistical model built around the main traps in this question: survivorship bias and opponent strength, which it reduces but can't fully remove, and the age–period–cohort problem, which it makes explicit as an assumption.
 
 ---
 
@@ -38,8 +40,8 @@ Full specification: [docs/method.md](docs/method.md).
 
   - **f** is a natural cubic spline in age.
   - **θ** is each fighter's underlying ability, treated as a random effect (a Gaussian penalty on θ only).
-  - Because every fighter has their own θ, the age curve is learned from how *the same fighter's* results change as they age, against opponents whose age is also modelled.
-- **Strike model:** the same design applied to significant-strike differential per minute. It's a second, independent outcome.
+  - Because every fighter has their own θ, the age curve is learned mostly from how *the same fighter's* results change as they age, against opponents whose age is also modelled. The penalty shrinks θ towards zero, so some comparison between different fighters still feeds in, and more of it the smaller σ is.
+- **Strike model:** the same design applied to significant-strike differential per minute. It's a second outcome from the same fights and the same ability structure, so it's a consistency check rather than independent confirmation.
 - **Uncertainty:** a fighter-level bootstrap, 200 resamples of whole fighters. Resampling fights would understate the uncertainty, because one fighter's fights aren't independent of each other.
 - **Choosing the ability penalty σ:** five-fold cross-validation over fights ([notebook 06](notebooks/06_sigma_cross_validation.ipynb)).
 - **Experience:** the headline curve does *not* hold experience fixed, because it answers "when is a fighter at their best?". A second version holds experience fixed. It peaks 0.8 years earlier (25.2), which suggests experience offsets some early physical decline, though the two curves' bands overlap almost everywhere.
@@ -121,7 +123,7 @@ src/ufc_peak_age/   ingestion, config, analysis (curves, models, cross-validatio
 dbt/                staging + marts models, seed, data tests
 notebooks/          01 EDA · 02 naive curves · 03 peak-age models · 04 weight classes
                     05 sensitivity · 06 sigma cross-validation
-docs/method.md      the statistical specification, fixed before fitting
+docs/method.md      the statistical specification
 docs/figures/       charts used above
 tests/              pytest
 ```

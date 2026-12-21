@@ -1,6 +1,6 @@
 # Method: estimating the age at which UFC fighters peak
 
-This note fixed the statistical method before any model was fitted, so the results couldn't steer the choices. The one later change, choosing σ by cross-validation, is marked below.
+This note sets out the statistical method. It was written alongside the first models, not registered before them. The one later change, choosing σ by cross-validation, is marked below.
 
 ## The question, made precise
 **Headline:** at what age is a UFC fighter at their best? That is the *total* effect of getting older: physical change, plus the skill and experience that come with it.
@@ -34,7 +34,7 @@ The outcome is significant-strike differential per minute: own strikes landed mi
 - This is penalised least squares, with the same spline and only θ penalised.
 - The outcome is standardised (divided by its SD). σ for this model is chosen by its own cross-validation, on that scale.
 - Rows are weighted by fight length, min(minutes, 15) / 15, so a 30-second knockout doesn't dominate.
-- It's a second, independent view of the same question. If the two models broadly agree, that strengthens the answer.
+- It's a second view of the same question. It uses the same fights and the same ability structure, so agreement is a consistency check, not independent confirmation.
 
 ## The identification problem, and the assumption that solves it
 This is the classic **age–period–cohort (APC) problem**. In any fight, both fighters fight on the same date, so the gap in their ages equals the gap in their birth dates. A purely *linear* age effect can't be told apart from "fighters born later are better" (a cohort trend), because that would be absorbed into θ. Only the *bend* of the curve is learned from the data directly. The location of the peak also needs the linear part.
