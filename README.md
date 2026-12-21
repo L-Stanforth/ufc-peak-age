@@ -98,13 +98,14 @@ You need Docker and [uv](https://docs.astral.sh/uv/). Then:
 git clone https://github.com/L-Stanforth/ufc-peak-age.git && cd ufc-peak-age
 cp .env.example .env              # then set your own POSTGRES_PASSWORD
 uv sync                           # install dependencies
-docker compose up -d              # start Postgres
+docker compose up -d --wait       # start Postgres and wait until it's healthy
 uv run python -m ufc_peak_age.ingest                                    # bronze: download + load
 uv run --env-file .env dbt build --project-dir dbt --profiles-dir dbt   # silver + gold + data tests
 uv run --env-file .env jupyter nbconvert --to notebook --execute --inplace notebooks/0*.ipynb
 ```
 
-- **Run the ingest from the repo root**, because it downloads into `data/raw/`, which is gitignored.
+- **Downloads** go to `data/raw/` in the repo (gitignored), whichever folder you run the ingest from.
+- **Changing `POSTGRES_PASSWORD` later** has no effect on an existing database volume. Reset it with `docker compose down -v` (this deletes the local data), then start again.
 - **Fresh data:** set `UFC_DATA_REF=main` in `.env` to use the latest daily refresh instead of the pinned commit. Results will then differ slightly from this README.
 - **Runtime:** running all the notebooks takes about 10 minutes on an Apple Silicon laptop, mostly the bootstraps.
 
