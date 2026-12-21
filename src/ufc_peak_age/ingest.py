@@ -27,7 +27,8 @@ REPO_URL = "https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats"
 DEFAULT_DATA_REF = "32a944381ee622963a979cc40fa6a9c12d401f4e"
 USER_AGENT = "ufc-peak-age-pipeline/0.1"
 TIMEOUT_SECONDS = 60
-RAW_DIR = Path("data/raw")
+# Resolved from the repo root (src/ufc_peak_age/ingest.py -> parents[2]), not the current folder.
+RAW_DIR = Path(__file__).resolve().parents[2] / "data" / "raw"
 
 SOURCE_FILES: dict[str, list[str]] = {
     "ufc_event_details": ["EVENT", "URL", "DATE", "LOCATION"],
