@@ -22,6 +22,10 @@ KNOTS: tuple[float, ...] = (25.0, 29.0, 33.0, 37.0)
 BOUNDS: tuple[float, float] = (18.0, 52.0)
 PEAK_GRID: np.ndarray = np.arange(21.0, 40.0001, 0.1)
 REF_AGE = 30.0
+# Ability-penalty SDs used by every headline fit. Chosen by cross-validation in notebook 06
+# (see "Choosing sigma" in docs/method.md): lowest mean 5-fold CV score over fights.
+HEADLINE_SIGMA_WIN = 1.0
+HEADLINE_SIGMA_PERF = 0.75
 
 
 def age_basis(
@@ -72,6 +76,7 @@ class AgeModel:
     n_iter: int = 0
     exp_beta: np.ndarray | None = None
     info: dict = field(default_factory=dict)
+    fighter_ids: np.ndarray = field(default_factory=lambda: np.array([], dtype=object))
 
     def _f(self, ages: np.ndarray) -> np.ndarray:
         return age_basis(ages, self.knots, self.bounds) @ self.beta
@@ -84,6 +89,35 @@ class AgeModel:
     def peak(self) -> float:
         """Age on ``PEAK_GRID`` where the fitted curve is highest."""
         return peak_from_curve(PEAK_GRID, self.age_curve(PEAK_GRID))
+
+    def predict_linear(self, df: pd.DataFrame) -> np.ndarray:
+        """Linear predictor for fighter-fight rows, possibly of unseen fighters.
+
+        Equals (age basis difference) @ beta [+ experience difference @ exp_beta]
+        + theta_own - theta_opp, with theta = 0 (the prior mean) for any fighter id that
+        was not in the training data. For the win model this is the log-odds of the
+        fighter winning; for the performance model it is the standardised strike
+        differential.
+        """
+        own = df["age_at_fight"].to_numpy(float)
+        opp = df["opponent_age_at_fight"].to_numpy(float)
+        z = (age_basis(own, self.knots, self.bounds) - age_basis(opp, self.knots, self.bounds)) @ (
+            self.beta
+        )
+        if self.exp_beta is not None:
+            z = (
+                z
+                + (
+                    _experience_basis(df["prior_ufc_fights"])
+                    - _experience_basis(df["opponent_prior_ufc_fights"])
+                )
+                @ self.exp_beta
+            )
+        index = pd.Index(self.fighter_ids)
+        theta = np.append(self.abilities, 0.0)  # last slot catches unseen ids (get_indexer -1)
+        own_theta = theta[index.get_indexer(df["fighter_id"])]
+        opp_theta = theta[index.get_indexer(df["opponent_id"])]
+        return z + own_theta - opp_theta
 
 
 def _design(
@@ -127,7 +161,7 @@ def _n_age_cols(knots: Sequence[float]) -> int:
 
 def fit_win_model(
     df: pd.DataFrame,
-    sigma: float = 1.0,
+    sigma: float = HEADLINE_SIGMA_WIN,
     with_experience: bool = False,
     knots: Sequence[float] = KNOTS,
     bounds: tuple[float, float] = BOUNDS,
@@ -176,12 +210,13 @@ def fit_win_model(
         converged=bool(res.success),
         n_iter=int(res.nit),
         info={"message": str(res.message), "loss": float(res.fun)},
+        fighter_ids=ids,
     )
 
 
 def fit_performance_model(
     df: pd.DataFrame,
-    sigma: float = 1.0,
+    sigma: float = HEADLINE_SIGMA_PERF,
     with_experience: bool = False,
     knots: Sequence[float] = KNOTS,
     bounds: tuple[float, float] = BOUNDS,
@@ -195,7 +230,8 @@ def fit_performance_model(
     df = df[df["sig_str_diff_per_min"].notna()]
     x, a, ids = _design(df, with_experience, knots, bounds)
     y = df["sig_str_diff_per_min"].to_numpy(float)
-    y = y / y.std()
+    y_sd = float(y.std())
+    y = y / y_sd
     w = np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
     z_mat = sp.hstack([x, a], format="csr")
     wz = sp.diags(w) @ z_mat
@@ -214,6 +250,8 @@ def fit_performance_model(
         n_fights=len(df),
         n_fighters=len(ids),
         abilities=sol[p:],
+        info={"y_sd": y_sd},
+        fighter_ids=ids,
     )
 
 
