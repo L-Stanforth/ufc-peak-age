@@ -8,9 +8,12 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from ufc_peak_age.ingest import (
+    DEFAULT_DATA_REF,
+    REPO_URL,
     download_csv,
     load_csv_to_raw,
     normalise_column,
+    source_url,
     validate_header,
 )
 
@@ -88,3 +91,20 @@ def test_load_is_idempotent(engine: Engine, tmp_path: Path) -> None:
     finally:
         with engine.begin() as conn:
             conn.execute(text(f"DROP TABLE IF EXISTS raw.{table}"))
+
+
+def test_source_url_defaults_to_pinned_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("UFC_DATA_REF", raising=False)
+    url = source_url("ufc_event_details")
+    assert url == f"{REPO_URL}/{DEFAULT_DATA_REF}/ufc_event_details.csv"
+    assert len(DEFAULT_DATA_REF) == 40
+
+
+def test_source_url_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UFC_DATA_REF", "main")
+    assert source_url("ufc_fight_stats") == f"{REPO_URL}/main/ufc_fight_stats.csv"
+
+
+def test_source_url_rejects_unsafe_ref() -> None:
+    with pytest.raises(ValueError, match="ref"):
+        source_url("ufc_fight_stats", ref="main?x=1")

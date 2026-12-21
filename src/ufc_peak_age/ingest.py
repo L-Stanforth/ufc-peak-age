@@ -6,6 +6,7 @@ never contacted). Every column lands as TEXT so parsing decisions live in dbt (s
 
 import csv
 import logging
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,7 +21,10 @@ from ufc_peak_age.config import get_engine
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats/main"
+REPO_URL = "https://raw.githubusercontent.com/Greco1899/scrape_ufc_stats"
+# Pinned upstream commit (the 2026-12-13 data refresh) so every run sees the same data and
+# the published results can be reproduced. Set UFC_DATA_REF=main for the latest refresh.
+DEFAULT_DATA_REF = "32a944381ee622963a979cc40fa6a9c12d401f4e"
 USER_AGENT = "ufc-peak-age-pipeline/0.1"
 TIMEOUT_SECONDS = 60
 RAW_DIR = Path("data/raw")
@@ -49,6 +53,18 @@ def normalise_column(name: str) -> str:
     return out.strip("_")
 
 
+def source_url(stem: str, ref: str | None = None) -> str:
+    """Return the raw GitHub URL of ``<stem>.csv`` at ``ref``.
+
+    ``ref`` defaults to the ``UFC_DATA_REF`` environment variable, then to the pinned
+    ``DEFAULT_DATA_REF`` commit. Raises ``ValueError`` for a ref with unsafe characters.
+    """
+    ref = ref or os.environ.get("UFC_DATA_REF") or DEFAULT_DATA_REF
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", ref):
+        raise ValueError(f"Unsafe data ref: {ref!r}")
+    return f"{REPO_URL}/{ref}/{stem}.csv"
+
+
 def download_csv(stem: str, dest_dir: Path, session: requests.Session) -> Path:
     """Download ``<stem>.csv`` atomically.
 
@@ -58,7 +74,7 @@ def download_csv(stem: str, dest_dir: Path, session: requests.Session) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     final = dest_dir / f"{stem}.csv"
     part = dest_dir / f"{stem}.csv.part"
-    url = f"{BASE_URL}/{stem}.csv"
+    url = source_url(stem)
     logger.info("Downloading %s", url)
     try:
         response = session.get(
