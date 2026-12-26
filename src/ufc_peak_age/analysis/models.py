@@ -6,11 +6,8 @@ optional experience block, and a sparse fighter-ability block. Only the abilitie
 penalised, so the age curve is unpenalised.
 """
 
-import os
-from collections.abc import Callable, Sequence
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -19,20 +16,21 @@ from patsy import dmatrix
 from scipy.optimize import minimize
 from scipy.sparse.linalg import spsolve
 
-from ufc_peak_age.analysis.curves import peak_from_curve, resample_fighters
+from ufc_peak_age.analysis.curves import peak_from_curve
 
 KNOTS: tuple[float, ...] = (25.0, 29.0, 33.0, 37.0)
 BOUNDS: tuple[float, float] = (18.0, 52.0)
 PEAK_GRID: np.ndarray = np.arange(21.0, 40.0001, 0.1)
 REF_AGE = 30.0
-# Ability SDs used by every headline fit. Chosen by cross-validation in notebook 06
-# (see "Choosing sigma" in docs/method.md): lowest mean 5-fold CV score over fights.
-HEADLINE_SIGMA_WIN = 1.4
-HEADLINE_SIGMA_PERF = 1.0
-# 200 resamples left the lower limit of the interval moving by over a year between seeds.
-N_BOOT = 2000
-# Each fight has two rows, one per fighter. Half weight counts it once, so sigma is the
-# ability SD rather than SD / sqrt(2).
+# Chosen in notebook 06 (see "Choosing sigma" in docs/method.md). Each range runs from the value
+# the marginal likelihood picks to the value cross-validation picks. Intervals cover the whole
+# range; single fits use the middle value.
+HEADLINE_SIGMAS_WIN: tuple[float, ...] = (0.85, 1.0, 1.2)
+HEADLINE_SIGMAS_PERF: tuple[float, ...] = (0.6, 0.7, 0.85)
+HEADLINE_SIGMA_WIN = HEADLINE_SIGMAS_WIN[1]
+HEADLINE_SIGMA_PERF = HEADLINE_SIGMAS_PERF[1]
+# Each fight has two rows, one per fighter. Half weight counts it once, so sigma is not
+# understated by sqrt(2).
 ROW_WEIGHT = 0.5
 
 
@@ -235,7 +233,8 @@ def fit_performance_model(
     The outcome is ``sig_str_diff_per_min`` (non-null rows), divided by its SD. Rows are
     weighted by w = min(minutes, 15) / 15, times ``ROW_WEIGHT`` so each fight counts once.
     Loss = 0.5 sum w r^2 + sum(theta^2) / (2 sigma^2); only theta is penalised. The normal
-    equations are solved with ``spsolve``.
+    equations are solved with ``spsolve``. Sigma is the ability SD divided by the noise SD of a
+    fight of 15 minutes or more, because the loss does not divide by the noise variance.
     """
     df = df[df["sig_str_diff_per_min"].notna()]
     x, a, ids = _design(df, with_experience, knots, bounds)
@@ -251,6 +250,8 @@ def fit_performance_model(
     pen[p:] = 1.0 / sigma**2
     lhs = lhs + sp.diags(pen)
     sol = spsolve(lhs.tocsc(), z_mat.T @ (w * y))
+    resid = y - z_mat @ sol
+    loss = float(0.5 * (w * resid) @ resid + 0.5 * (pen * sol) @ sol)
     n_age = _n_age_cols(knots)
     return AgeModel(
         beta=sol[:n_age],
@@ -260,42 +261,6 @@ def fit_performance_model(
         n_fights=len(df),
         n_fighters=len(ids),
         abilities=sol[p:],
-        info={"y_sd": y_sd},
+        info={"y_sd": y_sd, "loss": loss},
         fighter_ids=ids,
     )
-
-
-def _fit_resample(
-    df: pd.DataFrame,
-    fit_fn: Callable[..., AgeModel],
-    curve_ages: np.ndarray,
-    fit_kwargs: dict,
-    seed: np.random.SeedSequence,
-) -> tuple[float, np.ndarray]:
-    model = fit_fn(resample_fighters(df, np.random.default_rng(seed)), **fit_kwargs)
-    return model.peak(), model.age_curve(curve_ages)
-
-
-def bootstrap_peak_and_curves(
-    df: pd.DataFrame,
-    fit_fn: Callable[..., AgeModel],
-    curve_ages: np.ndarray,
-    n_boot: int = N_BOOT,
-    seed: int = 42,
-    max_workers: int | None = None,
-    **fit_kwargs: object,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Fighter-level bootstrap returning peaks and curves from the same resamples.
-
-    Returns ``(peaks, curves)`` with shapes ``(n_boot,)`` and ``(n_boot, len(curve_ages))``.
-    Runs in parallel, by default on all but two cores. Each resample has its own seed, so
-    the result does not depend on the number of workers.
-    """
-    workers = min(max_workers or max(1, (os.cpu_count() or 1) - 2), n_boot)
-    fit_one = partial(_fit_resample, df, fit_fn, curve_ages, fit_kwargs)
-    seeds = np.random.SeedSequence(seed).spawn(n_boot)
-    with ProcessPoolExecutor(workers) as pool:
-        # The data is sent once per chunk, so use a few large chunks per worker.
-        results = list(pool.map(fit_one, seeds, chunksize=max(1, n_boot // (4 * workers))))
-    peaks, curves = zip(*results, strict=True)
-    return np.array(peaks), np.vstack(curves)

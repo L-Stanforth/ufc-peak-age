@@ -5,7 +5,6 @@ import pandas as pd
 
 from ufc_peak_age.analysis.models import (
     age_basis,
-    bootstrap_peak_and_curves,
     fit_performance_model,
     fit_win_model,
 )
@@ -139,18 +138,3 @@ def test_performance_model_counts_each_fight_once() -> None:
     y = fights["sig_str_diff_per_min"].to_numpy() / model.info["y_sd"]
     net = _net_by_fighter(fights, y - model.predict_linear(fights), model.fighter_ids)
     np.testing.assert_allclose(model.abilities, sigma**2 * net, atol=1e-8)
-
-
-def test_bootstrap_does_not_depend_on_worker_count() -> None:
-    df = _simulate("win", seed=3, n_fighters=120)
-    ages = np.arange(20.0, 41.0, 1.0)
-    peaks, curves = bootstrap_peak_and_curves(
-        df, fit_win_model, ages, n_boot=4, seed=7, max_workers=1
-    )
-    peaks_2, curves_2 = bootstrap_peak_and_curves(
-        df, fit_win_model, ages, n_boot=4, seed=7, max_workers=2
-    )
-    np.testing.assert_array_equal(peaks, peaks_2)
-    np.testing.assert_array_equal(curves, curves_2)
-    assert curves.shape == (4, len(ages))
-    assert len(np.unique(curves[:, 0])) == 4  # every resample is a different draw
