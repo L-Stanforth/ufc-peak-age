@@ -5,6 +5,7 @@ import pandas as pd
 
 from ufc_peak_age.analysis.models import (
     age_basis,
+    bootstrap_peak_and_curves,
     fit_performance_model,
     fit_win_model,
 )
@@ -106,11 +107,50 @@ def test_only_abilities_penalised() -> None:
     assert np.ptp(model.age_curve(np.arange(20.0, 40.0, 1.0))) > 0.5
 
 
-def test_bootstrap_peak_and_curves_matches_bootstrap_peak() -> None:
-    from ufc_peak_age.analysis.models import bootstrap_peak, bootstrap_peak_and_curves
+def _once_per_fight(df: pd.DataFrame) -> pd.DataFrame:
+    return df[df["fighter_id"] < df["opponent_id"]]
 
+
+def _net_by_fighter(df: pd.DataFrame, residual: np.ndarray, ids: np.ndarray) -> np.ndarray:
+    """Sum a per-fight residual into each fighter: + for the first fighter, - for the other."""
+    own = pd.Series(residual).groupby(df["fighter_id"].to_numpy()).sum()
+    opp = pd.Series(residual).groupby(df["opponent_id"].to_numpy()).sum()
+    return (own.reindex(ids, fill_value=0) - opp.reindex(ids, fill_value=0)).to_numpy()
+
+
+def test_win_model_sigma_is_the_ability_sd() -> None:
+    # With theta ~ N(0, sigma^2) and each fight counted once, the best-fitting ability is
+    # sigma^2 * (actual wins - expected wins).
+    sigma = 0.8
+    df = _simulate("win", seed=5, n_fighters=200)
+    model = fit_win_model(df, sigma=sigma)
+    fights = _once_per_fight(df)
+    won = (fights["result"] == "W").to_numpy(float)
+    expected = 1 / (1 + np.exp(-model.predict_linear(fights)))
+    net_wins = _net_by_fighter(fights, won - expected, model.fighter_ids)
+    np.testing.assert_allclose(model.abilities, sigma**2 * net_wins, atol=1e-3)
+
+
+def test_performance_model_counts_each_fight_once() -> None:
+    sigma = 0.8
+    df = _simulate("perf", seed=5, n_fighters=200)
+    model = fit_performance_model(df, sigma=sigma)
+    fights = _once_per_fight(df)
+    y = fights["sig_str_diff_per_min"].to_numpy() / model.info["y_sd"]
+    net = _net_by_fighter(fights, y - model.predict_linear(fights), model.fighter_ids)
+    np.testing.assert_allclose(model.abilities, sigma**2 * net, atol=1e-8)
+
+
+def test_bootstrap_does_not_depend_on_worker_count() -> None:
     df = _simulate("win", seed=3, n_fighters=120)
     ages = np.arange(20.0, 41.0, 1.0)
-    peaks, curves = bootstrap_peak_and_curves(df, fit_win_model, ages, n_boot=4, seed=7)
-    np.testing.assert_allclose(peaks, bootstrap_peak(df, fit_win_model, n_boot=4, seed=7))
+    peaks, curves = bootstrap_peak_and_curves(
+        df, fit_win_model, ages, n_boot=4, seed=7, max_workers=1
+    )
+    peaks_2, curves_2 = bootstrap_peak_and_curves(
+        df, fit_win_model, ages, n_boot=4, seed=7, max_workers=2
+    )
+    np.testing.assert_array_equal(peaks, peaks_2)
+    np.testing.assert_array_equal(curves, curves_2)
     assert curves.shape == (4, len(ages))
+    assert len(np.unique(curves[:, 0])) == 4  # every resample is a different draw

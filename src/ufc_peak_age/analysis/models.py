@@ -6,8 +6,11 @@ optional experience block, and a sparse fighter-ability block. Only the abilitie
 penalised, so the age curve is unpenalised.
 """
 
+import os
 from collections.abc import Callable, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -16,16 +19,21 @@ from patsy import dmatrix
 from scipy.optimize import minimize
 from scipy.sparse.linalg import spsolve
 
-from ufc_peak_age.analysis.curves import bootstrap_by_fighter, peak_from_curve
+from ufc_peak_age.analysis.curves import peak_from_curve, resample_fighters
 
 KNOTS: tuple[float, ...] = (25.0, 29.0, 33.0, 37.0)
 BOUNDS: tuple[float, float] = (18.0, 52.0)
 PEAK_GRID: np.ndarray = np.arange(21.0, 40.0001, 0.1)
 REF_AGE = 30.0
-# Ability-penalty SDs used by every headline fit. Chosen by cross-validation in notebook 06
+# Ability SDs used by every headline fit. Chosen by cross-validation in notebook 06
 # (see "Choosing sigma" in docs/method.md): lowest mean 5-fold CV score over fights.
-HEADLINE_SIGMA_WIN = 1.0
-HEADLINE_SIGMA_PERF = 0.75
+HEADLINE_SIGMA_WIN = 1.4
+HEADLINE_SIGMA_PERF = 1.0
+# 200 resamples left the lower limit of the interval moving by over a year between seeds.
+N_BOOT = 2000
+# Each fight has two rows, one per fighter. Half weight counts it once, so sigma is the
+# ability SD rather than SD / sqrt(2).
+ROW_WEIGHT = 0.5
 
 
 def age_basis(
@@ -168,8 +176,9 @@ def fit_win_model(
 ) -> AgeModel:
     """Fit the penalised Bradley-Terry win model by L-BFGS-B.
 
-    Loss = sum log(1 + exp(-s * z)) + sum(theta^2) / (2 sigma^2), where z = X beta +
+    Loss = 0.5 sum log(1 + exp(-s * z)) + sum(theta^2) / (2 sigma^2), where z = X beta +
     A theta and s = +1 for a win, -1 for a loss. No intercept; only theta penalised.
+    The 0.5 counts each fight once, because it has two rows (see ``ROW_WEIGHT``).
     ``df`` must hold one row per fighter-fight with result W or L.
     """
     df = df[df["result"].isin(["W", "L"])]
@@ -183,10 +192,10 @@ def fit_win_model(
     def loss_grad(w: np.ndarray) -> tuple[float, np.ndarray]:
         z = z_mat @ w
         m = -s * z
-        nll = np.logaddexp(0.0, m).sum()
+        nll = ROW_WEIGHT * np.logaddexp(0.0, m).sum()
         # d/dz log(1+exp(m)) = sigmoid(m) * (-s); sigmoid via logaddexp for stability
         sig = np.exp(m - np.logaddexp(0.0, m))
-        g = zt @ (-s * sig)
+        g = zt @ (-ROW_WEIGHT * s * sig)
         theta = w[p:]
         g[p:] += theta * inv_var
         return nll + 0.5 * inv_var * theta @ theta, g
@@ -224,15 +233,16 @@ def fit_performance_model(
     """Fit the strike-differential model by penalised weighted least squares.
 
     The outcome is ``sig_str_diff_per_min`` (non-null rows), divided by its SD. Rows are
-    weighted by min(minutes, 15) / 15. Loss = 0.5 sum w r^2 + sum(theta^2) / (2 sigma^2);
-    only theta is penalised. The normal equations are solved with ``spsolve``.
+    weighted by w = min(minutes, 15) / 15, times ``ROW_WEIGHT`` so each fight counts once.
+    Loss = 0.5 sum w r^2 + sum(theta^2) / (2 sigma^2); only theta is penalised. The normal
+    equations are solved with ``spsolve``.
     """
     df = df[df["sig_str_diff_per_min"].notna()]
     x, a, ids = _design(df, with_experience, knots, bounds)
     y = df["sig_str_diff_per_min"].to_numpy(float)
     y_sd = float(y.std())
     y = y / y_sd
-    w = np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
+    w = ROW_WEIGHT * np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
     z_mat = sp.hstack([x, a], format="csr")
     wz = sp.diags(w) @ z_mat
     lhs = (z_mat.T @ wz).tocsc()
@@ -255,38 +265,37 @@ def fit_performance_model(
     )
 
 
-def bootstrap_peak(
+def _fit_resample(
     df: pd.DataFrame,
     fit_fn: Callable[..., AgeModel],
-    n_boot: int = 200,
-    seed: int = 42,
-    **fit_kwargs: object,
-) -> np.ndarray:
-    """Fighter-level bootstrap of the peak age (see ``bootstrap_by_fighter``)."""
-    return bootstrap_by_fighter(
-        df, lambda d: fit_fn(d, **fit_kwargs).peak(), n_boot=n_boot, seed=seed, id_col="fighter_id"
-    )
+    curve_ages: np.ndarray,
+    fit_kwargs: dict,
+    seed: np.random.SeedSequence,
+) -> tuple[float, np.ndarray]:
+    model = fit_fn(resample_fighters(df, np.random.default_rng(seed)), **fit_kwargs)
+    return model.peak(), model.age_curve(curve_ages)
 
 
 def bootstrap_peak_and_curves(
     df: pd.DataFrame,
     fit_fn: Callable[..., AgeModel],
     curve_ages: np.ndarray,
-    n_boot: int = 200,
+    n_boot: int = N_BOOT,
     seed: int = 42,
+    max_workers: int | None = None,
     **fit_kwargs: object,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fighter-level bootstrap returning peaks and curves from the same resamples.
 
     Returns ``(peaks, curves)`` with shapes ``(n_boot,)`` and ``(n_boot, len(curve_ages))``.
-    Same resampling as ``bootstrap_peak`` for the same seed.
+    Runs in parallel, by default on all but two cores. Each resample has its own seed, so
+    the result does not depend on the number of workers.
     """
-    curves: list[np.ndarray] = []
-
-    def fit_peak(sample: pd.DataFrame) -> float:
-        model = fit_fn(sample, **fit_kwargs)
-        curves.append(model.age_curve(curve_ages))
-        return model.peak()
-
-    peaks = bootstrap_by_fighter(df, fit_peak, n_boot=n_boot, seed=seed, id_col="fighter_id")
-    return peaks, np.vstack(curves)
+    workers = min(max_workers or max(1, (os.cpu_count() or 1) - 2), n_boot)
+    fit_one = partial(_fit_resample, df, fit_fn, curve_ages, fit_kwargs)
+    seeds = np.random.SeedSequence(seed).spawn(n_boot)
+    with ProcessPoolExecutor(workers) as pool:
+        # The data is sent once per chunk, so use a few large chunks per worker.
+        results = list(pool.map(fit_one, seeds, chunksize=max(1, n_boot // (4 * workers))))
+    peaks, curves = zip(*results, strict=True)
+    return np.array(peaks), np.vstack(curves)

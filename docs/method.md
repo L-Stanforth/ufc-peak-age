@@ -22,8 +22,8 @@ For a fight between fighter *i* and fighter *j*:
 
 - **f(age)** is a smooth age curve: a natural cubic spline with inner knots at 25, 29, 33 and 37 and boundary knots at 18 and 52, which cover every age in the data.
 - **θ_i** is fighter *i*'s underlying ability, constant over the career. Including it means the age curve is learned from how each fighter's results change as they age, not from comparing young fighters with different, older fighters.
-- θ gets a Gaussian penalty, θ ~ N(0, σ²) on the log-odds scale. This is a random-effects model fitted by penalised likelihood. **Only θ is penalised; the age-curve coefficients are not.** σ is chosen by cross-validation (see "Choosing σ" below); σ = 1 was the original fixed value.
-- Draws and no-contests are excluded. Every modellable fight enters from both fighters' points of view. Because the features are antisymmetric and there's no intercept, the mirror row has exactly the same likelihood, so this equals counting each fight twice. It keeps the fighter-level bootstrap simple.
+- θ gets a Gaussian penalty, θ ~ N(0, σ²) on the log-odds scale. This is a random-effects model fitted by penalised likelihood. **Only θ is penalised; the age-curve coefficients are not.** σ is the standard deviation of ability between fighters, in log-odds. It is chosen by cross-validation (see "Choosing σ" below).
+- Draws and no-contests are excluded. Every modellable fight enters from both fighters' points of view. The mirror row has exactly the same likelihood, so each row gets half weight and a fight counts once. Without the half weight, σ would really be the ability SD divided by √2. Two rows per fight keep the fighter-level bootstrap simple.
 - The **experience variant** adds g(log(1 + prior UFC fights)) for each side, as the same kind of difference term. g is linear plus quadratic in log(1 + prior fights): a fixed polynomial, so the basis is identical in every bootstrap resample.
 
 ## Model 2: performance model
@@ -33,7 +33,7 @@ The outcome is significant-strike differential per minute: own strikes landed mi
 
 - This is penalised least squares, with the same spline and only θ penalised.
 - The outcome is standardised (divided by its SD). σ for this model is chosen by its own cross-validation, on that scale.
-- Rows are weighted by fight length, min(minutes, 15) / 15, so a 30-second knockout doesn't dominate.
+- Rows are weighted by fight length, min(minutes, 15) / 15, so a 30-second knockout doesn't dominate. As in the win model, each of a fight's two rows gets half weight.
 - It's a second view of the same question. It uses the same fights and the same ability structure, so agreement is a consistency check, not independent confirmation.
 
 ## The identification problem, and the assumption that solves it
@@ -42,8 +42,8 @@ This is the classic **age–period–cohort (APC) problem**. In any fight, both 
 The model settles this with an explicit assumption: **underlying ability does not trend with birth year**. The N(0, σ²) penalty on θ, which doesn't depend on birth year, is what imposes it. If newer generations really are stronger, as the sport maturing would suggest, the estimated peak is **too young**, and the true peak is somewhat later. The README states this limitation plainly. The robustness checks (notebook 05) vary σ and the era, and show how much the answer moves.
 
 ## Choosing σ (added after the robustness checks)
-The robustness checks (notebook 05) showed σ moves the peak most (23.4 at σ = 0.5, 26.9 at σ = 2), so σ is chosen from the data rather than fixed at 1:
-- **Grid:** σ ∈ {0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5}.
+The robustness checks (notebook 05) showed σ moves the peak most (earlier for a smaller σ, later for a larger one), so σ is chosen from the data rather than fixed:
+- **Grid:** σ ∈ {0.35, 0.7, 1, 1.4, 2, 2.8, 4, 7}, in steps of about √2.
 - **Primary criterion:** 5-fold cross-validation over **fights** (seed 42). Both rows of a fight always go to the same fold, so a fight never trains and tests the model at once. Fighters with no training fights in a fold get θ = 0, the prior mean.
 - **Score:** mean held-out log-loss per fight for the win model; weighted mean squared error (same weights as fitting) for the performance model, with held-out outcomes divided by the training fold's SD. Report the mean and standard error across folds.
 - **Choice:** the σ with the lowest mean CV score. If neighbouring values are within one standard error, report that too, since it shows how sharply the data pins σ.
@@ -53,7 +53,7 @@ The robustness checks (notebook 05) showed σ moves the peak most (23.4 at σ = 
 
 ## Peak and uncertainty
 - **Peak** = the age between 21 and 40 (0.1-year grid) where the fitted curve is highest (`peak_from_curve`). Curves are shown relative to age 30.
-- **95% interval:** fighter-level bootstrap, 200 resamples of fighters with replacement (`bootstrap_by_fighter`). Each fight enters once for each time either fighter is drawn. The spline basis is fixed (same knots and bounds), so every resample estimates the same curve.
+- **95% interval:** fighter-level bootstrap, 2,000 resamples of fighters with replacement (`bootstrap_peak_and_curves`). With 200 resamples the lower limit moved by more than a year between random seeds. A fight's rows enter once for each time their own fighter is drawn. The spline basis is fixed (same knots and bounds), so every resample estimates the same curve.
 - Every estimate is reported with its number of fights and fighters.
 
 ## Sample

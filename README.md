@@ -6,13 +6,13 @@
 
 | Model | Peak age | 95% interval |
 |---|---|---|
-| **Win model (headline)** | **26.0** | 24.0 – 27.1 |
-| Strike-differential model | 25.8 | 25.3 – 26.4 |
+| **Win model (headline)** | **26.0** | 24.6 – 27.2 |
+| Strike-differential model | 25.7 | 25.2 – 26.3 |
 | Win model, experience held fixed | 25.2 | 21.0* – 26.3 |
 
-The intervals cover sampling error only. The biggest modelling choice, the ability penalty σ, moves the headline peak from 23.4 to 26.9 (see Limitations).
+The intervals cover sampling error only. The biggest modelling choice, the ability penalty σ, moves the headline peak from 23.3 to 26.9 (see Limitations).
 
-\* 21.0 is the lower limit of the age search, not a real bound: that curve is almost flat in the early 20s, and 10% of its bootstrap peaks sit at the limit.
+\* 21.0 is the lower limit of the age search, not a real bound: that curve is almost flat in the early 20s, and 7% of its bootstrap peaks sit at the limit.
 
 The estimates come from 8,563 UFC fights between 2,574 fighters (1993–2026).
 
@@ -42,7 +42,7 @@ Full specification: [docs/method.md](docs/method.md).
   - **θ** is each fighter's underlying ability, treated as a random effect (a Gaussian penalty on θ only).
   - Because every fighter has their own θ, the age curve is learned mostly from how *the same fighter's* results change as they age, against opponents whose age is also modelled. The penalty shrinks θ towards zero, so some comparison between different fighters still feeds in, and more of it the smaller σ is.
 - **Strike model:** the same design applied to significant-strike differential per minute. It's a second outcome from the same fights and the same ability structure, so it's a consistency check rather than independent confirmation.
-- **Uncertainty:** a fighter-level bootstrap, 200 resamples of whole fighters. Resampling fights would understate the uncertainty, because one fighter's fights aren't independent of each other.
+- **Uncertainty:** a fighter-level bootstrap, 2,000 resamples of whole fighters. Resampling fights would understate the uncertainty, because one fighter's fights aren't independent of each other.
 - **Choosing the ability penalty σ:** five-fold cross-validation over fights ([notebook 06](notebooks/06_sigma_cross_validation.ipynb)).
 - **Experience:** the headline curve does *not* hold experience fixed, because it answers "when is a fighter at their best?". A second version holds experience fixed. It peaks 0.8 years earlier (25.2), which suggests experience offsets some early physical decline, though the two curves' bands overlap almost everywhere.
 
@@ -50,12 +50,12 @@ Full specification: [docs/method.md](docs/method.md).
 - **Age–period–cohort problem.** In every fight both fighters fight on the same date, so their age gap equals their birth-date gap. The data alone can't separate "fighters decline with age" from "fighters born later are better". The model assumes **ability doesn't trend with birth year**. If newer generations really are stronger, the true peak is somewhat later than 26.
 - **The answer depends on σ more than on any other choice.**
   - Moving to an era cut-off of 2005 onwards, or shifting the spline knots, moves the peak by 0.12 years or less.
-  - Halving σ gives 23.4, and doubling it gives 26.9 ([notebook 05](notebooks/05_sensitivity.ipynb)).
-  - Cross-validation picks σ = 1 (σ = 0.75 scores almost as well). A forward-in-time holdout, training before 2023 and testing after, prefers σ = 0.5, though as a single split it can't show a significant difference.
+  - Halving σ gives 23.3, and doubling it gives 26.9 ([notebook 05](notebooks/05_sensitivity.ipynb)).
+  - Cross-validation picks σ = 1.4 (σ = 1 scores almost as well). A forward-in-time holdout, training before 2023 and testing after, prefers σ = 0.7, though as a single split it can't show a significant difference.
   - A fair summary is "about 26, plausibly anywhere from the low-to-mid 20s to about 27".
 - **Weight classes can't be told apart.**
   - Six of the eight men's divisions don't have enough data to pin down a peak, and there's no light-to-heavy trend (Spearman 0.02, [notebook 04](notebooks/04_weight_classes.ipynb)).
-  - Every women's division has fewer than 150 fighters. A pooled women's estimate is 27.6 (21.0–29.1, where 21.0 is again the search limit), which is not clearly different from 26.
+  - Every women's division has fewer than 150 fighters. A pooled women's estimate is 27.5 (21.0–29.4, where 21.0 is again the search limit), which is not clearly different from 26.
 - **UFC fights only.** Pre-UFC careers are missing, and fighters choose when to retire. This is the peak *relative to the UFC field*, not an absolute physical peak.
 - **Excluded rows.** 5.4% of fighter-fight rows are left out: draws and no-contests, rows where either fighter's date of birth is missing, and rows where a name can't be matched to exactly one fighter. Missing dates of birth are concentrated in the 1990s.
 
@@ -84,7 +84,7 @@ flowchart LR
 - no look-ahead in the experience count
 - no per-minute stat when the fight duration is unknown
 
-**Python tests:** 27 pytest tests. The models are tested on simulated data with a known peak, which they must recover. The cross-validation is tested the same way against a known ability spread.
+**Python tests:** 28 pytest tests. The models are tested on simulated data with a known peak, which they must recover. The cross-validation is tested the same way against a known ability spread.
 
 **Data source and ethics.** ufcstats.com is not scraped. Its pages sit behind a bot-detection challenge, and getting around that wouldn't be appropriate. The data comes from the public CSVs in [Greco1899/scrape_ufc_stats](https://github.com/Greco1899/scrape_ufc_stats) (GPL-3.0). Thanks to its maintainer. The pipeline downloads the CSVs at run time from a **pinned commit** (the 13/12/2026 refresh), so the results above can be reproduced. The data itself isn't redistributed in this repo.
 

@@ -1,6 +1,4 @@
-"""Curve helpers: peak location and fighter-level bootstrap."""
-
-from collections.abc import Callable
+"""Curve helpers: peak location and fighter-level resampling."""
 
 import numpy as np
 import pandas as pd
@@ -28,28 +26,18 @@ def peak_from_curve(ages: np.ndarray, values: np.ndarray) -> float:
     return float(vertex)
 
 
-def bootstrap_by_fighter(
-    df: pd.DataFrame,
-    fit_peak: Callable[[pd.DataFrame], float],
-    n_boot: int = 200,
-    seed: int = 42,
-    id_col: str = "fighter_id",
-) -> np.ndarray:
-    """Bootstrap a peak estimate by resampling fighters (not fights).
+def resample_fighters(
+    df: pd.DataFrame, rng: np.random.Generator, id_col: str = "fighter_id"
+) -> pd.DataFrame:
+    """Draw as many fighters as ``df`` holds, with replacement, and stack all their rows.
 
-    Each replicate draws fighter ids with replacement and stacks all rows of each
-    drawn id (a repeated id contributes its rows repeatedly), then calls ``fit_peak``.
-    Returns the array of ``n_boot`` peaks.
+    Fighters are resampled, not fights, because one fighter's fights are not independent.
+    A fighter drawn twice contributes every row twice.
     """
-    rng = np.random.default_rng(seed)
-    groups = {key: g for key, g in df.groupby(id_col, sort=True)}
-    ids = np.array(list(groups))
-    peaks = np.empty(n_boot)
-    for b in range(n_boot):
-        drawn = rng.choice(ids, size=len(ids), replace=True)
-        sample = pd.concat([groups[k] for k in drawn], ignore_index=True)
-        peaks[b] = fit_peak(sample)
-    return peaks
+    rows_of = df.groupby(id_col, sort=True).indices
+    ids = np.array(list(rows_of))
+    drawn = rng.choice(ids, size=len(ids), replace=True)
+    return df.iloc[np.concatenate([rows_of[k] for k in drawn])].reset_index(drop=True)
 
 
 def percentile_interval(samples: np.ndarray, level: float = 0.95) -> tuple[float, float]:

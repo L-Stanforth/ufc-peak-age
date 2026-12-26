@@ -7,10 +7,9 @@ from test_models import _simulate
 from ufc_peak_age.analysis.cv import cv_sigma, fight_folds, temporal_holdout
 from ufc_peak_age.analysis.models import age_basis, fit_performance_model, fit_win_model
 
-# True ability SD is 1. With 1,500 fighters the CV winner was 0.75 for every seed 0-7
-# (checked 21/12/2026), so the {0.75, 1, 1.5} window is not a lucky seed.
+# Steps of about sqrt(2), so a penalty that counts fights twice lands on 0.7, not 1.
 SIM_FIGHTERS = 1500
-GRID = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0]
+GRID = [0.5, 0.7, 1.0, 1.4, 2.0]
 
 
 def test_fight_folds_keep_fight_rows_together() -> None:
@@ -72,8 +71,8 @@ def test_temporal_holdout_splits_by_date() -> None:
     assert out["mean_score"].notna().all()
 
 
-def test_cv_picks_sigma_near_truth() -> None:
+def test_cv_picks_the_true_ability_sd() -> None:
     df = _simulate("win", seed=0, n_fighters=SIM_FIGHTERS)
     out = cv_sigma(df, fit_win_model, GRID, kind="win")
     best = float(out.loc[out["mean_score"].idxmin(), "sigma"])
-    assert best in {0.75, 1.0, 1.5}
+    assert best == 1.0
