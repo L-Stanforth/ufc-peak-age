@@ -81,7 +81,7 @@ def test_curve_and_covariance_match_a_direct_solve(kind: str, fit_fn: Callable) 
     df["fight_seconds"] = 300.0 * (1 + df.groupby("fight_id").ngroup() % 3)
     best_fit, fit = fit_fn(df, sigma), laplace_fit(df, sigma, fit_fn)
     fights = df[df["fighter_id"] < df["opponent_id"]]
-    z_mat, n_fixed, _ = _design(fights, False, best_fit.knots, best_fit.bounds)
+    z_mat, n_fixed, _ = _design(fights, False, best_fit.knots)
     x, a = z_mat[:, :n_fixed].toarray(), z_mat[:, n_fixed:]
     if kind == "win":
         linear = best_fit.predict_linear(fights)

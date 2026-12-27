@@ -62,7 +62,7 @@ def laplace_fit(
     is_win = fit_fn is fit_win_model
     df = df[df["result"].isin(["W", "L"]) if is_win else df["sig_str_diff_per_min"].notna()]
     model = fit_fn(df, sigma=sigma, **fit_kwargs)
-    z_mat, n_fixed, ids = _design(df, model.exp_beta is not None, model.knots, model.bounds)
+    z_mat, n_fixed, ids = _design(df, model.exp_beta is not None, model.knots)
     n_age = len(model.beta)
     if is_win:
         prob = 1.0 / (1.0 + np.exp(-model.predict_linear(df)))
@@ -132,8 +132,8 @@ def draw_curves(
     curves = []
     for sigma in sigmas:
         fit = laplace_fit(df, sigma, fit_fn, **fit_kwargs)
-        knots, bounds = fit.model.knots, fit.model.bounds
-        basis = age_basis(ages, knots, bounds) - age_basis(np.array([REF_AGE]), knots, bounds)
+        knots = fit.model.knots
+        basis = age_basis(ages, knots) - age_basis(np.array([REF_AGE]), knots)
         curves.append(rng.multivariate_normal(fit.model.beta, fit.beta_cov, n_draws) @ basis.T)
     return np.vstack(curves)
 
