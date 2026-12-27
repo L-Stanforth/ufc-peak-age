@@ -101,6 +101,18 @@ def test_curve_and_covariance_match_a_direct_solve(kind: str, fit_fn: Callable) 
     np.testing.assert_allclose(fit.beta_cov, cov, rtol=1e-6)
 
 
+def test_win_curve_is_not_too_flat() -> None:
+    # The likeliest curve averages 90% of the true decline here, and the posterior mean 98%.
+    # Forty datasets, because one is far too noisy to tell them apart (checked 27/12/2026).
+    ages, scale = np.array([38.0]), 0.02
+    declines = [
+        laplace_fit(_simulate("win", seed, 300, scale), sigma=1.0).model.age_curve(ages)[0]
+        for seed in range(40)
+    ]
+    true_decline = scale * ((30.0 - WIN_PEAK) ** 2 - (38.0 - WIN_PEAK) ** 2)
+    assert np.mean(declines) / true_decline == pytest.approx(1, abs=0.05)
+
+
 def test_prime_ends_at_the_last_age_near_the_maximum() -> None:
     ages = np.array([25.0, 26.0, 27.0, 28.0])
     curves = np.array([[0.0, 0.5, 0.45, 0.1], [0.5, 0.3, 0.2, 0.41]])
