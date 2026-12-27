@@ -67,7 +67,7 @@ def test_draws_pool_every_sigma_and_pass_options_to_the_fit(options: dict) -> No
     ages, sigmas = np.array([25.0, 30.0]), (0.1, 3.0)
     curves = draw_curves(df, ages, sigmas, **options)
     for sigma, draws in zip(sigmas, np.split(curves, len(sigmas)), strict=True):
-        expected = fit_win_model(df, sigma, **options).age_curve(ages)
+        expected = laplace_fit(df, sigma, **options).model.age_curve(ages)
         np.testing.assert_allclose(draws.mean(axis=0), expected, atol=0.03)
 
 
@@ -79,26 +79,38 @@ def test_curve_and_covariance_match_a_direct_solve(kind: str, fit_fn: Callable) 
     sigma = 0.8
     df = _simulate(kind, seed=2, n_fighters=150)
     df["fight_seconds"] = 300.0 * (1 + df.groupby("fight_id").ngroup() % 3)
-    fit = laplace_fit(df, sigma, fit_fn)
+    best_fit, fit = fit_fn(df, sigma), laplace_fit(df, sigma, fit_fn)
     fights = df[df["fighter_id"] < df["opponent_id"]]
-    z_mat, n_fixed, _ = _design(fights, False, fit.model.knots, fit.model.bounds)
+    z_mat, n_fixed, _ = _design(fights, False, best_fit.knots, best_fit.bounds)
     x, a = z_mat[:, :n_fixed].toarray(), z_mat[:, n_fixed:]
     if kind == "win":
-        linear = fit.model.predict_linear(fights)
+        linear = best_fit.predict_linear(fights)
         prob = 1 / (1 + np.exp(-linear))
         weight = prob * (1 - prob)
         outcome = linear + ((fights["result"] == "W") - prob) / weight
     else:
         weight = fights["fight_seconds"] / 900
-        outcome = fights["sig_str_diff_per_min"] / fit.model.info["y_sd"]
+        outcome = fights["sig_str_diff_per_min"] / best_fit.info["y_sd"]
     v_inv = np.linalg.inv((sigma**2 * a @ a.T).toarray() + np.diag(1 / weight))
     cov = np.linalg.inv(x.T @ v_inv @ x)
     beta = cov @ x.T @ v_inv @ outcome
     if kind == "perf":
         resid = outcome - x @ beta
         cov *= resid @ v_inv @ resid / (len(fights) - n_fixed)
-    np.testing.assert_allclose(fit.model.beta, beta, atol=1e-3)  # the win fit is iterative
+    np.testing.assert_allclose(best_fit.beta, beta, atol=1e-3)  # the win fit is iterative
     np.testing.assert_allclose(fit.beta_cov, cov, rtol=1e-6)
+
+
+def test_win_curve_is_not_too_flat() -> None:
+    # The likeliest curve averages 90% of the true decline here, and the posterior mean 98%.
+    # Forty datasets, because one is far too noisy to tell them apart (checked 27/12/2026).
+    ages, scale = np.array([38.0]), 0.02
+    declines = [
+        laplace_fit(_simulate("win", seed, 300, scale), sigma=1.0).model.age_curve(ages)[0]
+        for seed in range(40)
+    ]
+    true_decline = scale * ((30.0 - WIN_PEAK) ** 2 - (38.0 - WIN_PEAK) ** 2)
+    assert np.mean(declines) / true_decline == pytest.approx(1, abs=0.05)
 
 
 def test_prime_ends_at_the_last_age_near_the_maximum() -> None:

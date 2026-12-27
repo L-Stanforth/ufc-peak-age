@@ -2,13 +2,12 @@
 
 A fighter bootstrap is too narrow for these models: in simulations its 95% interval held
 the true peak well under 95% of the time (notebook 07). Here curves are drawn from a normal
-approximation around the fitted model, and pooled over every plausible sigma. The spread
-allows for the abilities being uncertain. The centre is the joint best fit of curve and
-abilities, which makes the win curve about 10% too flat (see "Known bias" in docs/method.md).
+approximation to the posterior, and pooled over every plausible sigma. Both its centre and its
+spread allow for the abilities being uncertain.
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -52,10 +51,12 @@ def laplace_fit(
     fit_fn: Callable[..., AgeModel] = fit_win_model,
     **fit_kwargs: object,
 ) -> LaplaceFit:
-    """Fit a model and approximate its posterior by a normal at the best fit.
+    """Fit a model and approximate its posterior by a normal.
 
     ``fit_fn`` is ``fit_win_model`` or ``fit_performance_model``. For the strike model the
-    normal is exact, and the noise variance is set to its REML estimate.
+    normal is exact, and the noise variance is set to its REML estimate. For the win model,
+    ``beta`` is moved from the best fit to the posterior mean. The abilities stay at the best
+    fit, so use ``fit_win_model`` for predictions.
     ``log_marginal_likelihood`` is up to a constant that does not depend on ``sigma``.
     """
     is_win = fit_fn is fit_win_model
@@ -80,7 +81,14 @@ def laplace_fit(
         dof = ROW_WEIGHT * len(df) - n_fixed
         noise_var = 2 * model.info["loss"] / dof
         log_ml -= 0.5 * dof * np.log(noise_var)
-    beta_cov = noise_var * cho_solve(chol, np.eye(len(hessian), n_age))[:n_age]
+    inverse = cho_solve(chol, np.eye(len(hessian)))
+    beta_cov = noise_var * inverse[:n_age, :n_age]
+    if is_win:
+        # A win/loss likelihood is skewed, so its best fit is not its mean: used as the centre, it
+        # makes the curve about 10% too flat. This is the first-order step from one to the other.
+        logit_var = np.asarray(z_mat.multiply(z_mat @ inverse).sum(axis=1)).ravel()
+        skew = ROW_WEIGHT * weights * (1 - 2 * prob) * logit_var
+        model = replace(model, beta=model.beta - 0.5 * inverse[:n_age] @ (z_mat.T @ skew))
     return LaplaceFit(model, beta_cov, log_ml, noise_var)
 
 
