@@ -14,7 +14,6 @@ import pandas as pd
 from ufc_peak_age.analysis.models import AgeModel
 
 Kind = Literal["win", "perf"]
-COLUMNS = ["sigma", "mean_score", "se_score", "n_test_fights"]
 
 
 def fight_folds(df: pd.DataFrame, n_folds: int = 5, seed: int = 42) -> np.ndarray:
@@ -77,7 +76,7 @@ def cv_sigma(
                 "n_test_fights": n_test,
             }
         )
-    return pd.DataFrame(out, columns=COLUMNS)
+    return pd.DataFrame(out)
 
 
 def temporal_holdout(
@@ -89,12 +88,12 @@ def temporal_holdout(
 ) -> pd.DataFrame:
     """Train on events before ``cutoff``, test on events from it onwards.
 
-    Same scores as ``cv_sigma``; ``se_score`` is NaN because there is a single split.
+    Same scores as ``cv_sigma``, without ``se_score`` because there is a single split.
     """
     dates = pd.to_datetime(df["event_date"])
     train, test = df[dates < pd.Timestamp(cutoff)], df[dates >= pd.Timestamp(cutoff)]
     out = []
     for sigma in sigmas:
         score, n = _score(fit_fn(train, sigma=sigma), test, kind)
-        out.append({"sigma": sigma, "mean_score": score, "se_score": np.nan, "n_test_fights": n})
-    return pd.DataFrame(out, columns=COLUMNS)
+        out.append({"sigma": sigma, "mean_score": score, "n_test_fights": n})
+    return pd.DataFrame(out)

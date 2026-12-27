@@ -23,8 +23,8 @@ def test_predict_linear_unseen_fighter_uses_zero_ability() -> None:
     model = fit_win_model(df, sigma=1.0)
     rows = df.iloc[:4].assign(opponent_id="new")
     age_part = (
-        age_basis(rows["age_at_fight"], model.knots, model.bounds)
-        - age_basis(rows["opponent_age_at_fight"], model.knots, model.bounds)
+        age_basis(rows["age_at_fight"], model.knots)
+        - age_basis(rows["opponent_age_at_fight"], model.knots)
     ) @ model.beta
     own_ability = pd.Series(model.abilities, model.fighter_ids)[rows["fighter_id"]]
     np.testing.assert_allclose(model.predict_linear(rows), age_part + own_ability)

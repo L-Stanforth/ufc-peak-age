@@ -34,21 +34,17 @@ HEADLINE_SIGMA_PERF = HEADLINE_SIGMAS_PERF[1]
 ROW_WEIGHT = 0.5
 
 
-def age_basis(
-    ages: np.ndarray,
-    knots: Sequence[float] = KNOTS,
-    bounds: tuple[float, float] = BOUNDS,
-) -> np.ndarray:
+def age_basis(ages: np.ndarray, knots: Sequence[float] = KNOTS) -> np.ndarray:
     """Natural cubic spline basis with fixed knots, first column dropped.
 
     The unconstrained ``cr`` basis sums to one, so dropping a column removes the
     constant (which cancels in the difference between fighter and opponent anyway).
-    Knots and bounds are explicit, so a given age always gives the same row.
+    Knots and bounds don't depend on the data, so a given age always gives the same row.
     """
     x = np.asarray(ages, dtype=float)
     mat = dmatrix(
         "cr(x, knots=knots, lower_bound=lo, upper_bound=hi, constraints=None) - 1",
-        {"x": x, "knots": list(knots), "lo": bounds[0], "hi": bounds[1]},
+        {"x": x, "knots": list(knots), "lo": BOUNDS[0], "hi": BOUNDS[1]},
         return_type="matrix",
     )
     return np.asarray(mat)[:, 1:]
@@ -74,7 +70,6 @@ class AgeModel:
 
     beta: np.ndarray
     knots: Sequence[float]
-    bounds: tuple[float, float]
     n_fights: int
     n_fighters: int
     abilities: np.ndarray
@@ -85,7 +80,7 @@ class AgeModel:
     fighter_ids: np.ndarray = field(default_factory=lambda: np.array([], dtype=object))
 
     def _f(self, ages: np.ndarray) -> np.ndarray:
-        return age_basis(ages, self.knots, self.bounds) @ self.beta
+        return age_basis(ages, self.knots) @ self.beta
 
     def age_curve(self, ages: np.ndarray) -> np.ndarray:
         """Return f(ages) - f(30)."""
@@ -107,9 +102,7 @@ class AgeModel:
         """
         own = df["age_at_fight"].to_numpy(float)
         opp = df["opponent_age_at_fight"].to_numpy(float)
-        z = (age_basis(own, self.knots, self.bounds) - age_basis(opp, self.knots, self.bounds)) @ (
-            self.beta
-        )
+        z = (age_basis(own, self.knots) - age_basis(opp, self.knots)) @ self.beta
         if self.exp_beta is not None:
             z = (
                 z
@@ -127,12 +120,12 @@ class AgeModel:
 
 
 def _design(
-    df: pd.DataFrame, with_experience: bool, knots: Sequence[float], bounds: tuple[float, float]
+    df: pd.DataFrame, with_experience: bool, knots: Sequence[float]
 ) -> tuple[sp.csr_matrix, int, np.ndarray]:
     """Return (fixed-effect columns then ability columns, number of fixed effects, fighter ids)."""
     own = df["age_at_fight"].to_numpy(float)
     opp = df["opponent_age_at_fight"].to_numpy(float)
-    x = age_basis(own, knots, bounds) - age_basis(opp, knots, bounds)
+    x = age_basis(own, knots) - age_basis(opp, knots)
     if with_experience:
         x = np.hstack(
             [
@@ -160,17 +153,11 @@ def _design(
     return sp.hstack([x, a], format="csr"), x.shape[1], ids
 
 
-def _n_age_cols(knots: Sequence[float]) -> int:
-    """Width of ``age_basis``: cr gives len(knots) + 2 columns, minus the dropped first one."""
-    return len(knots) + 1
-
-
 def fit_win_model(
     df: pd.DataFrame,
     sigma: float = HEADLINE_SIGMA_WIN,
     with_experience: bool = False,
     knots: Sequence[float] = KNOTS,
-    bounds: tuple[float, float] = BOUNDS,
 ) -> AgeModel:
     """Fit the penalised Bradley-Terry win model by L-BFGS-B.
 
@@ -180,7 +167,7 @@ def fit_win_model(
     ``df`` must hold one row per fighter-fight with result W or L.
     """
     df = df[df["result"].isin(["W", "L"])]
-    z_mat, p, ids = _design(df, with_experience, knots, bounds)
+    z_mat, p, ids = _design(df, with_experience, knots)
     s = np.where(df["result"].to_numpy() == "W", 1.0, -1.0)
     zt = z_mat.T.tocsr()
     inv_var = 1.0 / sigma**2
@@ -203,12 +190,11 @@ def fit_win_model(
         method="L-BFGS-B",
         options={"maxiter": 2000, "maxfun": 5000, "ftol": 1e-12, "gtol": 1e-7},
     )
-    n_age = _n_age_cols(knots)
+    n_age = len(knots) + 1  # columns in age_basis
     return AgeModel(
         beta=res.x[:n_age],
         exp_beta=res.x[n_age:p] if with_experience else None,
         knots=knots,
-        bounds=bounds,
         n_fights=len(df),
         n_fighters=len(ids),
         abilities=res.x[p:],
@@ -224,7 +210,6 @@ def fit_performance_model(
     sigma: float = HEADLINE_SIGMA_PERF,
     with_experience: bool = False,
     knots: Sequence[float] = KNOTS,
-    bounds: tuple[float, float] = BOUNDS,
 ) -> AgeModel:
     """Fit the strike-differential model by penalised weighted least squares.
 
@@ -235,25 +220,23 @@ def fit_performance_model(
     fight of 15 minutes or more, because the loss does not divide by the noise variance.
     """
     df = df[df["sig_str_diff_per_min"].notna()]
-    z_mat, p, ids = _design(df, with_experience, knots, bounds)
+    z_mat, p, ids = _design(df, with_experience, knots)
     y = df["sig_str_diff_per_min"].to_numpy(float)
     y_sd = float(y.std())
     y = y / y_sd
     w = ROW_WEIGHT * np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
     wz = sp.diags(w) @ z_mat
-    lhs = (z_mat.T @ wz).tocsc()
     pen = np.zeros(z_mat.shape[1])
     pen[p:] = 1.0 / sigma**2
-    lhs = lhs + sp.diags(pen)
-    sol = spsolve(lhs.tocsc(), z_mat.T @ (w * y))
+    lhs = (z_mat.T @ wz + sp.diags(pen)).tocsc()
+    sol = spsolve(lhs, z_mat.T @ (w * y))
     resid = y - z_mat @ sol
     loss = float(0.5 * (w * resid) @ resid + 0.5 * (pen * sol) @ sol)
-    n_age = _n_age_cols(knots)
+    n_age = len(knots) + 1  # columns in age_basis
     return AgeModel(
         beta=sol[:n_age],
         exp_beta=sol[n_age:p] if with_experience else None,
         knots=knots,
-        bounds=bounds,
         n_fights=len(df),
         n_fighters=len(ids),
         abilities=sol[p:],
