@@ -13,6 +13,7 @@ from ufc_peak_age.analysis.curves import percentile_interval, resample_fighters
 from ufc_peak_age.analysis.cv import temporal_holdout
 from ufc_peak_age.analysis.models import (
     HEADLINE_SIGMA_PERF,
+    HEADLINE_SIGMA_WIN,
     PEAK_GRID,
     AgeModel,
     fit_performance_model,
@@ -60,7 +61,7 @@ def _with_interval(out: dict, peaks: np.ndarray) -> dict:
 
 def _check_once(df: pd.DataFrame, n_boot: int, case: tuple[Truth, int]) -> dict:
     truth, seed = case
-    fitted = fit_win_model(df)
+    fitted = laplace_fit(df, HEADLINE_SIGMA_WIN).model
     ages = np.arange(18.0, 52.01, 0.1)
     curve = fitted.age_curve(ages)
     sim = simulate_history(
