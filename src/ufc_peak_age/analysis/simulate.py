@@ -1,9 +1,9 @@
 """Simulated UFC histories with a known age curve, to test the method against the truth.
 
-Fighters keep their real birth date and debut date, and events keep their real date and
-size. Results come from the win model with random abilities. Two things the model itself
-ignores are built in: losers are cut (at the rates seen in the data) and fighters meet
-opponents with a similar record.
+Fighters keep their real birth date and never fight before their real debut date. Events
+keep their real date and size. Results come from the win model with random abilities. Two
+things the model itself ignores are built in: losers are cut (at the rates seen in the
+data) and fighters meet opponents with a similar record.
 """
 
 from collections.abc import Callable
@@ -17,13 +17,13 @@ MIN_REST = np.timedelta64(56, "D")
 FOLLOW_UP = pd.Timedelta(days=700)
 OLD_AGE = 34.0
 MAX_STREAK = 3
-# Without cuts, fighters leave at a flat rate, set so careers average about 6.6 fights.
+# Without cuts, fighters leave at a flat rate, set so careers average about 7 fights.
 FLAT_EXIT_RATE = 0.075
 MATCH_NOISE = 0.35
 
 
 def exit_rates(df: pd.DataFrame) -> pd.Series:
-    """Share of fighters who never fight again, by current losing streak (0-3) and over-34."""
+    """Share of fights that were the fighter's last, by losing streak (3 is 3 or more) and age."""
     d = df.sort_values(["fighter_id", "event_date"])
     lost = d["result"].eq("L")
     # Consecutive losses up to and including this fight: restart the count at each win.

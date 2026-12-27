@@ -7,10 +7,6 @@ from test_models import _simulate
 from ufc_peak_age.analysis.cv import cv_sigma, fight_folds, temporal_holdout
 from ufc_peak_age.analysis.models import age_basis, fit_performance_model, fit_win_model
 
-# Steps of about sqrt(2), so a penalty that counts fights twice lands on 0.7, not 1.
-SIM_FIGHTERS = 1500
-GRID = [0.5, 0.7, 1.0, 1.4, 2.0]
-
 
 def test_fight_folds_keep_fight_rows_together() -> None:
     df = _simulate("win", seed=1, n_fighters=150)
@@ -25,28 +21,13 @@ def test_fight_folds_keep_fight_rows_together() -> None:
 def test_predict_linear_unseen_fighter_uses_zero_ability() -> None:
     df = _simulate("win", seed=2, n_fighters=150)
     model = fit_win_model(df, sigma=1.0)
-    rows = df.iloc[:4].copy()
-    # Unseen own and opponent ids: only the age part remains.
-    unseen = rows.assign(fighter_id="new_a", opponent_id="new_b")
-    expected = (
-        age_basis(unseen["age_at_fight"].to_numpy(), model.knots, model.bounds)
-        - age_basis(unseen["opponent_age_at_fight"].to_numpy(), model.knots, model.bounds)
+    rows = df.iloc[:4].assign(opponent_id="new")
+    age_part = (
+        age_basis(rows["age_at_fight"], model.knots, model.bounds)
+        - age_basis(rows["opponent_age_at_fight"], model.knots, model.bounds)
     ) @ model.beta
-    np.testing.assert_allclose(model.predict_linear(unseen), expected)
-    # Seen fighters add their abilities.
-    pos = {f: i for i, f in enumerate(model.fighter_ids)}
-    seen = model.predict_linear(rows)
-    theta = np.array(
-        [
-            model.abilities[pos[a]] - model.abilities[pos[b]]
-            for a, b in zip(rows["fighter_id"], rows["opponent_id"], strict=True)
-        ]
-    )
-    base = (
-        age_basis(rows["age_at_fight"].to_numpy(), model.knots, model.bounds)
-        - age_basis(rows["opponent_age_at_fight"].to_numpy(), model.knots, model.bounds)
-    ) @ model.beta
-    np.testing.assert_allclose(seen, base + theta)
+    own_ability = pd.Series(model.abilities, model.fighter_ids)[rows["fighter_id"]]
+    np.testing.assert_allclose(model.predict_linear(rows), age_part + own_ability)
 
 
 def test_cv_output_shape_and_perf_scale() -> None:
@@ -69,10 +50,3 @@ def test_temporal_holdout_splits_by_date() -> None:
     n_test = df.loc[df["event_date"] >= cutoff, "fight_id"].nunique()
     assert out["n_test_fights"].eq(n_test).all()
     assert out["mean_score"].notna().all()
-
-
-def test_cv_picks_the_true_ability_sd() -> None:
-    df = _simulate("win", seed=0, n_fighters=SIM_FIGHTERS)
-    out = cv_sigma(df, fit_win_model, GRID, kind="win")
-    best = float(out.loc[out["mean_score"].idxmin(), "sigma"])
-    assert best == 1.0

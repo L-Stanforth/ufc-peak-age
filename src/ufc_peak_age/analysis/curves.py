@@ -26,15 +26,13 @@ def peak_from_curve(ages: np.ndarray, values: np.ndarray) -> float:
     return float(vertex)
 
 
-def resample_fighters(
-    df: pd.DataFrame, rng: np.random.Generator, id_col: str = "fighter_id"
-) -> pd.DataFrame:
+def resample_fighters(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     """Draw as many fighters as ``df`` holds, with replacement, and stack all their rows.
 
     Fighters are resampled, not fights, because one fighter's fights are not independent.
     A fighter drawn twice contributes every row twice.
     """
-    rows_of = df.groupby(id_col, sort=True).indices
+    rows_of = df.groupby("fighter_id").indices
     ids = np.array(list(rows_of))
     drawn = rng.choice(ids, size=len(ids), replace=True)
     return df.iloc[np.concatenate([rows_of[k] for k in drawn])].reset_index(drop=True)

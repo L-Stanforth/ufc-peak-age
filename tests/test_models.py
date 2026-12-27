@@ -75,8 +75,8 @@ def _simulate(
 
 
 # The true curves are flat near the peak (as in the real data), so small simulations give
-# noisy peaks. 3,000 fighters keeps the error under 0.6 years across seeds 0-9 for both
-# models (checked 21/12/2026), leaving a wide margin under the 1.5-year tolerance.
+# noisy peaks. 3,000 fighters keeps the error under 0.7 years across seeds 0-9 for both
+# models (checked 27/12/2026), leaving a wide margin under the 1.5-year tolerance.
 RECOVERY_FIGHTERS = 3000
 
 

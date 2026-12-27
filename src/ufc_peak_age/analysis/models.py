@@ -57,8 +57,8 @@ def age_basis(
 def _experience_basis(prior: np.ndarray) -> np.ndarray:
     """Experience terms g(log(1 + prior UFC fights)) as a linear + quadratic pair.
 
-    A fixed polynomial (no data-dependent knots) keeps the basis identical across
-    bootstrap resamples. No constant is needed since it cancels in the difference.
+    A fixed polynomial (no data-dependent knots) keeps the basis independent of the
+    sample. No constant is needed since it cancels in the difference.
     """
     x = np.log1p(np.asarray(prior, dtype=float))
     return np.column_stack([x, x**2])
@@ -128,8 +128,8 @@ class AgeModel:
 
 def _design(
     df: pd.DataFrame, with_experience: bool, knots: Sequence[float], bounds: tuple[float, float]
-) -> tuple[sp.csr_matrix, sp.csr_matrix, np.ndarray]:
-    """Return (dense-ish fixed-effect block X, sparse ability block A, fighter ids)."""
+) -> tuple[sp.csr_matrix, int, np.ndarray]:
+    """Return (fixed-effect columns then ability columns, number of fixed effects, fighter ids)."""
     own = df["age_at_fight"].to_numpy(float)
     opp = df["opponent_age_at_fight"].to_numpy(float)
     x = age_basis(own, knots, bounds) - age_basis(opp, knots, bounds)
@@ -157,7 +157,7 @@ def _design(
         ),
         shape=(n, len(ids)),
     )
-    return sp.csr_matrix(x), a, ids
+    return sp.hstack([x, a], format="csr"), x.shape[1], ids
 
 
 def _n_age_cols(knots: Sequence[float]) -> int:
@@ -180,11 +180,9 @@ def fit_win_model(
     ``df`` must hold one row per fighter-fight with result W or L.
     """
     df = df[df["result"].isin(["W", "L"])]
-    x, a, ids = _design(df, with_experience, knots, bounds)
+    z_mat, p, ids = _design(df, with_experience, knots, bounds)
     s = np.where(df["result"].to_numpy() == "W", 1.0, -1.0)
-    z_mat = sp.hstack([x, a], format="csr")
     zt = z_mat.T.tocsr()
-    p = x.shape[1]
     inv_var = 1.0 / sigma**2
 
     def loss_grad(w: np.ndarray) -> tuple[float, np.ndarray]:
@@ -237,15 +235,13 @@ def fit_performance_model(
     fight of 15 minutes or more, because the loss does not divide by the noise variance.
     """
     df = df[df["sig_str_diff_per_min"].notna()]
-    x, a, ids = _design(df, with_experience, knots, bounds)
+    z_mat, p, ids = _design(df, with_experience, knots, bounds)
     y = df["sig_str_diff_per_min"].to_numpy(float)
     y_sd = float(y.std())
     y = y / y_sd
     w = ROW_WEIGHT * np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
-    z_mat = sp.hstack([x, a], format="csr")
     wz = sp.diags(w) @ z_mat
     lhs = (z_mat.T @ wz).tocsc()
-    p = x.shape[1]
     pen = np.zeros(z_mat.shape[1])
     pen[p:] = 1.0 / sigma**2
     lhs = lhs + sp.diags(pen)

@@ -1,4 +1,4 @@
-"""Tests for the curve and bootstrap helpers."""
+"""Tests for the curve helpers."""
 
 import numpy as np
 import pandas as pd
@@ -11,12 +11,6 @@ from ufc_peak_age.analysis.curves import (
 )
 
 
-def _toy_frame() -> pd.DataFrame:
-    counts = {"a": 1, "b": 2, "c": 3, "d": 5}
-    rows = [{"fighter_id": fid, "x": i} for fid, n in counts.items() for i in range(n)]
-    return pd.DataFrame(rows)
-
-
 def test_peak_from_curve_finds_quadratic_peak() -> None:
     ages = np.arange(20, 40.05, 0.1)
     values = -((ages - 29.3) ** 2)
@@ -24,7 +18,7 @@ def test_peak_from_curve_finds_quadratic_peak() -> None:
 
 
 def test_resample_keeps_fighters_whole() -> None:
-    df = _toy_frame()
+    df = pd.DataFrame({"fighter_id": list("abbcccddddd")})
     original = df.groupby("fighter_id").size()
     for seed in range(20):
         counts = resample_fighters(df, np.random.default_rng(seed)).groupby("fighter_id").size()

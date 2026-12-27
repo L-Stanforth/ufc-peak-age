@@ -1,9 +1,10 @@
 """Uncertainty of a model's age curve, including the choice of sigma.
 
 A fighter bootstrap is too narrow for these models: in simulations its 95% interval held
-the true peak well under 95% of the time (notebook 07). Here
-the curve is drawn from the model's own likelihood (a Laplace approximation: abilities are
-integrated out, not fixed), and the draws are pooled over every plausible sigma.
+the true peak well under 95% of the time (notebook 07). Here curves are drawn from a normal
+approximation around the fitted model, and pooled over every plausible sigma. The spread
+allows for the abilities being uncertain. The centre is the joint best fit of curve and
+abilities, which makes the win curve about 10% too flat (see "Known bias" in docs/method.md).
 """
 
 from collections.abc import Callable, Sequence
@@ -60,9 +61,8 @@ def laplace_fit(
     is_win = fit_fn is fit_win_model
     df = df[df["result"].isin(["W", "L"]) if is_win else df["sig_str_diff_per_min"].notna()]
     model = fit_fn(df, sigma=sigma, **fit_kwargs)
-    x, a, ids = _design(df, model.exp_beta is not None, model.knots, model.bounds)
-    z_mat = sp.hstack([x, a], format="csr")
-    n_fixed, n_age = x.shape[1], len(model.beta)
+    z_mat, n_fixed, ids = _design(df, model.exp_beta is not None, model.knots, model.bounds)
+    n_age = len(model.beta)
     if is_win:
         prob = 1.0 / (1.0 + np.exp(-model.predict_linear(df)))
         weights = prob * (1.0 - prob)

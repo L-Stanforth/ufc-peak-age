@@ -12,7 +12,7 @@
 
 \* 21.0 is the lower limit of the age search, not a finding. The win curve is almost flat through the early 20s, so win/loss results show when the peak is over but not when it starts.
 
-The intervals cover sampling error and the choice of the ability penalty σ. They don't cover the assumption that ability has no birth-year trend (see Limitations).
+The intervals cover sampling error and the choice of the ability penalty σ, giving each σ equal weight. They don't cover the assumption that ability has no birth-year trend (see Limitations). The strike model's lower limit depends heavily on σ: it is 21.0 at its smallest value and 24.4 at its largest.
 
 The estimates come from 8,563 UFC fights between 2,574 fighters (1993–2026).
 
@@ -44,16 +44,17 @@ Full specification: [docs/method.md](docs/method.md).
 - **Strike model:** the same design applied to significant-strike differential per minute. It's a second outcome from the same fights and the same ability structure, so it's a consistency check rather than independent confirmation.
 - **Choosing the ability penalty σ:** two standard methods, marginal likelihood and five-fold cross-validation, give different answers: 0.85 and 1.2 ([notebook 06](notebooks/06_sigma_cross_validation.ipynb)). The analysis uses the whole range instead of picking a winner.
 - **Uncertainty:** thousands of plausible age curves drawn from the fitted model (a Laplace approximation), in equal numbers for each σ in that range. The interval is where the middle 95% of their peaks fall.
-- **Checking the method:** simulated UFC histories where the true peak is known ([notebook 07](notebooks/07_interval_check.ipynb)). The win-model interval held the true peak in 99 of 100, so it errs on the wide side. The first version of this project used a fighter-level bootstrap, which managed 78%, so it was replaced.
+- **Checking the method:** simulated UFC histories where the true peak is known ([notebook 07](notebooks/07_interval_check.ipynb)). The win-model interval held the true peak in 99 of 100, so it errs on the wide side. The first version of this project used a fighter-level bootstrap, which was too narrow: 84% of 50 histories as first written, and 78% once each fight counted once. So it was replaced.
 - **Experience:** the headline curve does *not* hold experience fixed, because it answers "when is a fighter at their best?". A second version holds experience fixed. It peaks 1.4 years earlier (23.8), which would fit experience offsetting some early physical decline, but the two curves' bands overlap almost everywhere.
 
 ### Limitations, stated plainly
 - **Age–period–cohort problem.** In every fight both fighters fight on the same date, so their age gap equals their birth-date gap. The data alone can't separate "fighters decline with age" from "fighters born later are better". The model assumes **ability doesn't trend with birth year**. If newer generations really are stronger, the true peak is later than this estimate.
+- **The decline is slightly understated.** The fitting method makes the win curve about 10% too flat, so the true figures are nearer 34% at 35 and 17% at 40. The headline barely moves: 24.9 instead of 25.2 ([docs/method.md](docs/method.md), "Known bias").
 - **The answer depends on σ more than on any other choice tested.**
-  - Using only events from 2005 onwards, or shifting the spline knots, moves the peak by 0.21 years or less.
-  - Halving σ moves it to the search limit (21), and doubling it gives 26.5 ([notebook 05](notebooks/05_sensitivity.ipynb)). Both are outside the range the data supports.
+  - Using only events from 2005 onwards, or shifting the spline knots, moves the win model's peak by 0.21 years or less.
+  - Halving σ moves it to the search limit (21), and doubling it gives 26.5 ([notebook 05](notebooks/05_sensitivity.ipynb)). Both are outside the range the two methods pick.
   - The two ways of choosing σ probably disagree because the UFC cuts losers and matches winners with winners, which the model ignores. Simulations with cuts and matchmaking reproduce the gap; without them it disappears.
-  - One part is unexplained. A forward-in-time holdout (train before 2023, test after) prefers σ = 0.5, lower than the simulations lead you to expect.
+  - A forward-in-time holdout (train before 2023, test after) prefers σ = 0.5, below the range used here. Simulations do the same in 6 of 25 histories when the true spread is 0.85, but in only 1 of 25 when it is 1.1. It hints that σ is at the low end, which would mean an earlier peak.
 - **Weight classes can't be told apart.**
   - None of the eight men's divisions has enough data to pin down its own peak, and there's no clear light-to-heavy trend (Spearman 0.24, [notebook 04](notebooks/04_weight_classes.ipynb)).
   - Every women's division has fewer than 150 fighters. A pooled women's estimate is 26.4 (21.0–30.5, where 21.0 is again the search limit), which is not clearly different from the overall figure.
@@ -85,7 +86,7 @@ flowchart LR
 - no look-ahead in the experience count
 - no per-minute stat when the fight duration is unknown
 
-**Python tests:** 38 pytest tests. The models are tested on simulated data with a known peak, which they must recover. Both ways of choosing σ are tested the same way against a known ability spread, and the intervals must hold the true peak across repeated simulations.
+**Python tests:** 40 pytest tests. The models are tested on simulated data with a known peak, which they must recover. Both ways of choosing σ are tested the same way against a known ability spread, and the intervals must hold the true peak across repeated simulations.
 
 **Data source and ethics.** ufcstats.com is not scraped. Its pages sit behind a bot-detection challenge, and getting around that wouldn't be appropriate. The data comes from the public CSVs in [Greco1899/scrape_ufc_stats](https://github.com/Greco1899/scrape_ufc_stats) (GPL-3.0). Thanks to its maintainer. The pipeline downloads the CSVs at run time from a **pinned commit** (the 13/12/2026 refresh), so the results above can be reproduced. The data itself isn't redistributed in this repo.
 
