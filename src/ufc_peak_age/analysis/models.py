@@ -6,7 +6,7 @@ optional experience block, and a sparse fighter-ability block. Only the abilitie
 penalised, so the age curve is unpenalised.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -16,16 +16,22 @@ from patsy import dmatrix
 from scipy.optimize import minimize
 from scipy.sparse.linalg import spsolve
 
-from ufc_peak_age.analysis.curves import bootstrap_by_fighter, peak_from_curve
+from ufc_peak_age.analysis.curves import peak_from_curve
 
 KNOTS: tuple[float, ...] = (25.0, 29.0, 33.0, 37.0)
 BOUNDS: tuple[float, float] = (18.0, 52.0)
 PEAK_GRID: np.ndarray = np.arange(21.0, 40.0001, 0.1)
 REF_AGE = 30.0
-# Ability-penalty SDs used by every headline fit. Chosen by cross-validation in notebook 06
-# (see "Choosing sigma" in docs/method.md): lowest mean 5-fold CV score over fights.
-HEADLINE_SIGMA_WIN = 1.0
-HEADLINE_SIGMA_PERF = 0.75
+# Chosen in notebook 06 (see "Choosing sigma" in docs/method.md). Each range runs from the value
+# the marginal likelihood picks to the value cross-validation picks. Intervals cover the whole
+# range; single fits use the middle value.
+HEADLINE_SIGMAS_WIN: tuple[float, ...] = (0.85, 1.0, 1.2)
+HEADLINE_SIGMAS_PERF: tuple[float, ...] = (0.6, 0.7, 0.85)
+HEADLINE_SIGMA_WIN = HEADLINE_SIGMAS_WIN[1]
+HEADLINE_SIGMA_PERF = HEADLINE_SIGMAS_PERF[1]
+# Each fight has two rows, one per fighter. Half weight counts it once, so sigma is not
+# understated by sqrt(2).
+ROW_WEIGHT = 0.5
 
 
 def age_basis(
@@ -51,8 +57,8 @@ def age_basis(
 def _experience_basis(prior: np.ndarray) -> np.ndarray:
     """Experience terms g(log(1 + prior UFC fights)) as a linear + quadratic pair.
 
-    A fixed polynomial (no data-dependent knots) keeps the basis identical across
-    bootstrap resamples. No constant is needed since it cancels in the difference.
+    A fixed polynomial (no data-dependent knots) keeps the basis independent of the
+    sample. No constant is needed since it cancels in the difference.
     """
     x = np.log1p(np.asarray(prior, dtype=float))
     return np.column_stack([x, x**2])
@@ -122,8 +128,8 @@ class AgeModel:
 
 def _design(
     df: pd.DataFrame, with_experience: bool, knots: Sequence[float], bounds: tuple[float, float]
-) -> tuple[sp.csr_matrix, sp.csr_matrix, np.ndarray]:
-    """Return (dense-ish fixed-effect block X, sparse ability block A, fighter ids)."""
+) -> tuple[sp.csr_matrix, int, np.ndarray]:
+    """Return (fixed-effect columns then ability columns, number of fixed effects, fighter ids)."""
     own = df["age_at_fight"].to_numpy(float)
     opp = df["opponent_age_at_fight"].to_numpy(float)
     x = age_basis(own, knots, bounds) - age_basis(opp, knots, bounds)
@@ -151,7 +157,7 @@ def _design(
         ),
         shape=(n, len(ids)),
     )
-    return sp.csr_matrix(x), a, ids
+    return sp.hstack([x, a], format="csr"), x.shape[1], ids
 
 
 def _n_age_cols(knots: Sequence[float]) -> int:
@@ -168,25 +174,24 @@ def fit_win_model(
 ) -> AgeModel:
     """Fit the penalised Bradley-Terry win model by L-BFGS-B.
 
-    Loss = sum log(1 + exp(-s * z)) + sum(theta^2) / (2 sigma^2), where z = X beta +
+    Loss = 0.5 sum log(1 + exp(-s * z)) + sum(theta^2) / (2 sigma^2), where z = X beta +
     A theta and s = +1 for a win, -1 for a loss. No intercept; only theta penalised.
+    The 0.5 counts each fight once, because it has two rows (see ``ROW_WEIGHT``).
     ``df`` must hold one row per fighter-fight with result W or L.
     """
     df = df[df["result"].isin(["W", "L"])]
-    x, a, ids = _design(df, with_experience, knots, bounds)
+    z_mat, p, ids = _design(df, with_experience, knots, bounds)
     s = np.where(df["result"].to_numpy() == "W", 1.0, -1.0)
-    z_mat = sp.hstack([x, a], format="csr")
     zt = z_mat.T.tocsr()
-    p = x.shape[1]
     inv_var = 1.0 / sigma**2
 
     def loss_grad(w: np.ndarray) -> tuple[float, np.ndarray]:
         z = z_mat @ w
         m = -s * z
-        nll = np.logaddexp(0.0, m).sum()
+        nll = ROW_WEIGHT * np.logaddexp(0.0, m).sum()
         # d/dz log(1+exp(m)) = sigmoid(m) * (-s); sigmoid via logaddexp for stability
         sig = np.exp(m - np.logaddexp(0.0, m))
-        g = zt @ (-s * sig)
+        g = zt @ (-ROW_WEIGHT * s * sig)
         theta = w[p:]
         g[p:] += theta * inv_var
         return nll + 0.5 * inv_var * theta @ theta, g
@@ -224,23 +229,25 @@ def fit_performance_model(
     """Fit the strike-differential model by penalised weighted least squares.
 
     The outcome is ``sig_str_diff_per_min`` (non-null rows), divided by its SD. Rows are
-    weighted by min(minutes, 15) / 15. Loss = 0.5 sum w r^2 + sum(theta^2) / (2 sigma^2);
-    only theta is penalised. The normal equations are solved with ``spsolve``.
+    weighted by w = min(minutes, 15) / 15, times ``ROW_WEIGHT`` so each fight counts once.
+    Loss = 0.5 sum w r^2 + sum(theta^2) / (2 sigma^2); only theta is penalised. The normal
+    equations are solved with ``spsolve``. Sigma is the ability SD divided by the noise SD of a
+    fight of 15 minutes or more, because the loss does not divide by the noise variance.
     """
     df = df[df["sig_str_diff_per_min"].notna()]
-    x, a, ids = _design(df, with_experience, knots, bounds)
+    z_mat, p, ids = _design(df, with_experience, knots, bounds)
     y = df["sig_str_diff_per_min"].to_numpy(float)
     y_sd = float(y.std())
     y = y / y_sd
-    w = np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
-    z_mat = sp.hstack([x, a], format="csr")
+    w = ROW_WEIGHT * np.minimum(df["fight_seconds"].to_numpy(float) / 60.0, 15.0) / 15.0
     wz = sp.diags(w) @ z_mat
     lhs = (z_mat.T @ wz).tocsc()
-    p = x.shape[1]
     pen = np.zeros(z_mat.shape[1])
     pen[p:] = 1.0 / sigma**2
     lhs = lhs + sp.diags(pen)
     sol = spsolve(lhs.tocsc(), z_mat.T @ (w * y))
+    resid = y - z_mat @ sol
+    loss = float(0.5 * (w * resid) @ resid + 0.5 * (pen * sol) @ sol)
     n_age = _n_age_cols(knots)
     return AgeModel(
         beta=sol[:n_age],
@@ -250,43 +257,6 @@ def fit_performance_model(
         n_fights=len(df),
         n_fighters=len(ids),
         abilities=sol[p:],
-        info={"y_sd": y_sd},
+        info={"y_sd": y_sd, "loss": loss},
         fighter_ids=ids,
     )
-
-
-def bootstrap_peak(
-    df: pd.DataFrame,
-    fit_fn: Callable[..., AgeModel],
-    n_boot: int = 200,
-    seed: int = 42,
-    **fit_kwargs: object,
-) -> np.ndarray:
-    """Fighter-level bootstrap of the peak age (see ``bootstrap_by_fighter``)."""
-    return bootstrap_by_fighter(
-        df, lambda d: fit_fn(d, **fit_kwargs).peak(), n_boot=n_boot, seed=seed, id_col="fighter_id"
-    )
-
-
-def bootstrap_peak_and_curves(
-    df: pd.DataFrame,
-    fit_fn: Callable[..., AgeModel],
-    curve_ages: np.ndarray,
-    n_boot: int = 200,
-    seed: int = 42,
-    **fit_kwargs: object,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Fighter-level bootstrap returning peaks and curves from the same resamples.
-
-    Returns ``(peaks, curves)`` with shapes ``(n_boot,)`` and ``(n_boot, len(curve_ages))``.
-    Same resampling as ``bootstrap_peak`` for the same seed.
-    """
-    curves: list[np.ndarray] = []
-
-    def fit_peak(sample: pd.DataFrame) -> float:
-        model = fit_fn(sample, **fit_kwargs)
-        curves.append(model.age_curve(curve_ages))
-        return model.peak()
-
-    peaks = bootstrap_by_fighter(df, fit_peak, n_boot=n_boot, seed=seed, id_col="fighter_id")
-    return peaks, np.vstack(curves)

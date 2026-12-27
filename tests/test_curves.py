@@ -1,20 +1,14 @@
-"""Tests for the curve and bootstrap helpers."""
+"""Tests for the curve helpers."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from ufc_peak_age.analysis.curves import (
-    bootstrap_by_fighter,
     peak_from_curve,
     percentile_interval,
+    resample_fighters,
 )
-
-
-def _toy_frame() -> pd.DataFrame:
-    counts = {"a": 1, "b": 2, "c": 3, "d": 5}
-    rows = [{"fighter_id": fid, "x": i} for fid, n in counts.items() for i in range(n)]
-    return pd.DataFrame(rows)
 
 
 def test_peak_from_curve_finds_quadratic_peak() -> None:
@@ -23,31 +17,14 @@ def test_peak_from_curve_finds_quadratic_peak() -> None:
     assert abs(peak_from_curve(ages, values) - 29.3) < 0.05
 
 
-def test_bootstrap_keeps_fighters_whole() -> None:
-    df = _toy_frame()
+def test_resample_keeps_fighters_whole() -> None:
+    df = pd.DataFrame({"fighter_id": list("abbcccddddd")})
     original = df.groupby("fighter_id").size()
-    seen: list[pd.Series] = []
-
-    def fit_peak(sample: pd.DataFrame) -> float:
-        seen.append(sample.groupby("fighter_id").size())
-        return 0.0
-
-    bootstrap_by_fighter(df, fit_peak, n_boot=20, seed=1)
-    assert len(seen) == 20
-    for counts in seen:
-        for fid, n in counts.items():
-            assert n % original[fid] == 0
-
-
-def test_bootstrap_is_reproducible() -> None:
-    df = _toy_frame()
-
-    def fit_peak(sample: pd.DataFrame) -> float:
-        return float(sample["x"].mean())
-
-    first = bootstrap_by_fighter(df, fit_peak, n_boot=30, seed=7)
-    second = bootstrap_by_fighter(df, fit_peak, n_boot=30, seed=7)
-    np.testing.assert_array_equal(first, second)
+    for seed in range(20):
+        counts = resample_fighters(df, np.random.default_rng(seed)).groupby("fighter_id").size()
+        draws = counts / original[counts.index]
+        assert (draws == draws.round()).all()
+        assert draws.sum() == len(original)
 
 
 def test_percentile_interval() -> None:
